@@ -460,7 +460,48 @@
     }
   }
 
+  /* ── home page: build the post cards from posts.json (the static card in the HTML is the fallback) ── */
+  const escHtml = v => String(v).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  const pad3 = n => String(n).padStart(3, '0');
+  function renderPosts(list, posts) {
+    const byDate = [...posts].sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
+    const newest = [...byDate].reverse();
+    list.innerHTML = newest.map((p, i) => {
+      const slug = escHtml(p.slug), n = pad3(byDate.indexOf(p) + 1);
+      return `
+    <a class="card panel${i ? '' : ' rise d2'}" href="posts/${slug}/" data-wire-host>
+      <div class="card-body">
+        <div class="card-meta">
+          <span class="label green">Log ${n}</span>
+          <span class="label">${escHtml(p.date)}</span>
+          ${p.minutes ? `<span class="label">${escHtml(p.minutes)} min read</span>` : ''}
+          ${p.kind ? `<span class="label">${escHtml(p.kind)}</span>` : ''}
+        </div>
+        <h2>${escHtml(p.title)}</h2>
+        <p>${escHtml(p.excerpt || '')}</p>
+        <div class="card-foot">
+          <span class="label">Status: <span class="green">published</span></span>
+          <span class="label go">Read entry →</span>
+        </div>
+      </div>
+      <div class="card-wire" aria-hidden="true">
+        <span class="label tag tl">Obj // ${escHtml(p.tag || p.slug)}</span>
+        <canvas data-wire="${p.wire === 'wall' ? 'wall' : 'card'}" data-seed="${slug}"></canvas>
+        <span class="label tag br green">Tracking</span>
+      </div>
+    </a>`;
+    }).join('') + `
+    <div class="empty-slot">
+      <span class="label">Log ${pad3(posts.length + 1)}</span>
+      <span class="label">Awaiting transmission<span class="green"> _</span></span>
+    </div>`;
+    const count = document.querySelector('[data-count]'), lastEl = document.querySelector('[data-last]');
+    if (count) count.textContent = pad3(posts.length);
+    if (lastEl && newest[0]) lastEl.textContent = newest[0].date;
+  }
+
   /* ── boot ── */
+  function bootWires() {
   const wires = [...document.querySelectorAll('canvas[data-wire]')].map(c => new Wire(c));
 
   if (wires.length) {
@@ -494,6 +535,17 @@
       };
       requestAnimationFrame(loop);
     }
+  }
+  }
+  const postList = document.querySelector('[data-posts]');
+  if (postList) {
+    fetch('posts.json', { cache: 'no-cache' })
+      .then(r => (r.ok ? r.json() : Promise.reject()))
+      .then(posts => { if (Array.isArray(posts) && posts.length) renderPosts(postList, posts); })
+      .catch(() => {})
+      .then(bootWires);
+  } else {
+    bootWires();
   }
 
   /* ── faded technical backdrop: pulses running along the page grid and blinking markers ── */

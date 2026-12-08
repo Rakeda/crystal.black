@@ -20,11 +20,12 @@
       <svg viewBox="0 0 32 32" fill="none" stroke="#6ff59a" stroke-width="1.6" stroke-linejoin="round" aria-hidden="true"><path d="M16 3 27 12 16 29 5 12Z"/><path d="M5 12h22M16 3l-4.5 9L16 29l4.5-17z"/></svg>
       <span>crystal<b>.</b>black</span>
     </a>
-    <div class="chips">
+    <nav class="chips" aria-label="Site">
       <span class="chip hide-s"><i class="dot"></i>Sys nominal</span>
       <span class="chip hide-s" data-clock>--:--:-- UTC</span>
-      <a class="chip" href="#log">Log</a>
-    </div>
+      <a class="chip on" href="./" aria-current="page">Log</a>
+      <a class="chip" href="network/"><span class="hide-s">Word&nbsp;</span>Network</a>
+    </nav>
   </div>
 </header>
 
@@ -35,8 +36,8 @@
       <h1 class="rise d1">crystal<span>.</span>black</h1>
       <p class="lede rise d2">I think <strong>outside the box</strong>, mostly because nobody could tell me who put it there. I take problems apart <em>for fun</em> and moonlight as an <code>amateur philosopher</code>. These are the field notes.</p>
       <div class="readout rise d3">
-        <div><span class="label">Entries</span><span class="v">001</span></div>
-        <div><span class="label">Last write</span><span class="v">2026-12-08</span></div>
+        <div><span class="label">Entries</span><span class="v" data-count>001</span></div>
+        <div><span class="label">Last write</span><span class="v" data-last>2026-12-08</span></div>
         <div><span class="label">Signal</span>
           <div class="bars" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
         </div>
@@ -51,7 +52,7 @@
 <main class="wrap" id="log">
   <div class="section-head"><span class="label"><span class="green">01</span> &nbsp;/&nbsp; Log entries</span></div>
 
-  <div class="cards">
+  <div class="cards" data-posts>
     <a class="card panel rise d2" href="posts/the-walls-we-accept/" data-wire-host>
       <div class="card-body">
         <div class="card-meta">

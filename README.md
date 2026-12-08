@@ -7,4 +7,12 @@ Personal blog of Brandon Massie. Plain static HTML, CSS and JS: no build step, h
 - `assets/site.js` draws the animated wireframes (`<canvas data-wire data-seed="...">`; each seed produces its own crystal)
 - `assets/style.css` is the theme
 
-To add a post, copy an existing folder in `posts/`, edit the content, and add a card for it in `index.html`.
+- `network/` is the Word Network: it reads every post in the browser, counts its words, and links posts that share vocabulary
+- `posts.json` is the list of posts; the home page cards and the Word Network are both built from it
+
+## Adding a post
+
+1. Copy an existing folder in `posts/` to `posts/<new-slug>/` and edit the content.
+2. Add an entry for it to `posts.json` (`slug`, `title`, `date`, `minutes`, `kind`, `excerpt`).
+
+That is all: the home page card, the entry count and the Word Network pick it up on their own.

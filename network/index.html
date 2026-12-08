@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Word Network — crystal.black</title>
+<meta name="description" content="A live map of the words in every crystal.black post and the vocabulary that links them.">
+<meta name="theme-color" content="#07080a">
+<meta property="og:title" content="Word Network — crystal.black">
+<meta property="og:description" content="A live map of the words in every post and the vocabulary that links them.">
+<link rel="icon" href="../assets/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="../assets/style.css">
+</head>
+<body data-root="../" class="net-page">
+
+<header class="topbar">
+  <div class="wrap">
+    <a class="brand" href="../" aria-label="crystal.black home">
+      <svg viewBox="0 0 32 32" fill="none" stroke="#6ff59a" stroke-width="1.6" stroke-linejoin="round" aria-hidden="true"><path d="M16 3 27 12 16 29 5 12Z"/><path d="M5 12h22M16 3l-4.5 9L16 29l4.5-17z"/></svg>
+      <span>crystal<b>.</b>black</span>
+    </a>
+    <nav class="chips" aria-label="Site">
+      <a class="chip" href="../">Log</a>
+      <a class="chip on" href="./" aria-current="page"><span class="hide-s">Word&nbsp;</span>Network</a>
+    </nav>
+  </div>
+</header>
+
+<section class="net-head wrap">
+  <div>
+    <h1 class="net-title rise">Word network</h1>
+    <div class="label net-sub rise d1">
+      <span><span data-stat="posts-n">0</span> <span data-stat="posts-label">posts</span> on map</span><i>/</i>
+      <span><span data-stat="unique">0</span> distinct words</span><i>/</i>
+      <span class="amber"><span data-stat="links-n">0</span> <span data-stat="links-label">links</span></span>
+    </div>
+  </div>
+  <div class="pills rise d2">
+    <div class="pill">
+      <div class="label">Entries</div>
+      <div class="big"><span data-stat="posts">000</span><small>latest <span data-stat="latest">—</span></small></div>
+    </div>
+    <div class="pill">
+      <div class="label">Words read</div>
+      <div class="big"><span data-stat="words">0</span><div class="minibars" data-bars aria-hidden="true"></div></div>
+    </div>
+    <div class="pill">
+      <div class="label">Links</div>
+      <div class="big"><span data-stat="links">000</span><small class="amber">shared vocabulary</small></div>
+    </div>
+  </div>
+</section>
+
+<section class="net-stage">
+  <canvas data-net role="img" aria-label="Map of blog posts as clusters of their words, with arcs between posts that share vocabulary. The same information is listed below the map."></canvas>
+
+  <aside class="rail" aria-label="Most used words">
+    <div class="live"><i class="dot"></i>Live</div>
+    <div class="label" data-clock>--:--:-- UTC</div>
+    <ol data-rail></ol>
+  </aside>
+
+  <aside class="detail panel" data-detail aria-live="polite">
+    <p class="none">Reading posts…</p>
+  </aside>
+</section>
+
+<main class="wrap">
+  <div class="net-legend label">
+    <span><i class="lg" style="background:var(--text)"></i>Word</span>
+    <span><i class="lg" style="background:var(--green)"></i>Top word in its post</span>
+    <span><i class="lg" style="background:#ffb248"></i>Shared between posts</span>
+    <span>Hover a point to read it · click to pin · click an orb to select</span>
+  </div>
+
+  <div class="section-head"><span class="label"><span class="green">01</span> &nbsp;/&nbsp; Entries on the map</span></div>
+  <ol class="net-index" data-index></ol>
+</main>
+
+<footer>
+  <div class="wrap">
+    <span class="label">© 2026 Brandon Massie</span>
+    <span class="label">crystal.black <span class="green">//</span> end of line</span>
+  </div>
+</footer>
+
+<script src="../assets/site.js"></script>
+<script src="../assets/network.js"></script>
+</body>
+</html>
