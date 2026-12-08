@@ -1,0 +1,341 @@
+/* crystal.black — animated wireframes + small page behaviours. No dependencies. */
+(() => {
+  'use strict';
+
+  const REDUCE = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const GREEN = [111, 245, 154];
+  const WHITE = [214, 226, 220];
+  const WARN = [255, 107, 61];
+
+  /* ── deterministic randomness so every post gets its own stable crystal ── */
+  function hash(str) {
+    let h = 2166136261;
+    for (let i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 16777619); }
+    return h >>> 0;
+  }
+  function rng(seed) {
+    let s = seed >>> 0 || 1;
+    return () => { s = (Math.imul(s, 1664525) + 1013904223) >>> 0; return s / 4294967296; };
+  }
+
+  /* ── geometry ── */
+  function buildCrystal(r, hero) {
+    const n = hero ? 8 : 5 + Math.floor(r() * 4);
+    const rings = hero
+      ? [{ y: 0.78, rad: 0.5 }, { y: 0.34, rad: 1.0 }, { y: -0.3, rad: 0.72 }]
+      : [{ y: 0.5 + r() * 0.3, rad: 0.4 + r() * 0.25 }, { y: -0.15 + r() * 0.35, rad: 0.85 + r() * 0.2 }];
+    if (!hero && r() > 0.45) rings.push({ y: -0.6 - r() * 0.2, rad: 0.4 + r() * 0.25 });
+    const top = hero ? 1.12 : rings[0].y + 0.35 + r() * 0.5;
+    const bot = hero ? -1.55 : rings[rings.length - 1].y - 0.7 - r() * 0.6;
+
+    const V = [[0, top, 0]];
+    const E = [];
+    rings.forEach((ring, ri) => {
+      const off = (ri % 2) * (Math.PI / n);
+      for (let k = 0; k < n; k++) {
+        const a = off + (k / n) * Math.PI * 2;
+        V.push([Math.cos(a) * ring.rad, ring.y, Math.sin(a) * ring.rad]);
+      }
+    });
+    V.push([0, bot, 0]);
+    const idx = (ri, k) => 1 + ri * n + ((k + n) % n);
+    const last = V.length - 1;
+    for (let k = 0; k < n; k++) E.push([0, idx(0, k)]);
+    rings.forEach((_, ri) => {
+      for (let k = 0; k < n; k++) {
+        E.push([idx(ri, k), idx(ri, k + 1)]);
+        if (ri < rings.length - 1) {
+          E.push([idx(ri, k), idx(ri + 1, k)]);
+          E.push([idx(ri, k), idx(ri + 1, ri % 2 ? k + 1 : k - 1)]);
+        }
+      }
+    });
+    for (let k = 0; k < n; k++) E.push([idx(rings.length - 1, k), last]);
+
+    // centre the model vertically
+    const mid = (top + bot) / 2;
+    V.forEach(v => { v[1] -= mid; });
+    const ext = Math.max((top - bot) / 2, 1.05);
+    return { V, E, ext };
+  }
+
+  function buildCore(scale) {
+    const s = scale;
+    const V = [[0, s * 1.5, 0], [s, 0, 0], [0, 0, s], [-s, 0, 0], [0, 0, -s], [0, -s * 1.5, 0]];
+    const E = [[0, 1], [0, 2], [0, 3], [0, 4], [5, 1], [5, 2], [5, 3], [5, 4], [1, 2], [2, 3], [3, 4], [4, 1]];
+    return { V, E };
+  }
+
+  /* ── one animated wireframe per <canvas data-wire> ── */
+  class Wire {
+    constructor(canvas) {
+      this.c = canvas;
+      this.ctx = canvas.getContext('2d');
+      this.kind = canvas.dataset.wire || 'card';
+      this.hero = this.kind === 'hero';
+      const r = rng(hash(canvas.dataset.seed || 'crystal.black'));
+      this.model = buildCrystal(r, this.hero);
+      this.core = buildCore(this.hero ? 0.26 : 0.2);
+      this.phase = r() * Math.PI * 2;
+      this.speed = (this.hero ? 0.22 : 0.3 + r() * 0.15) * (r() > 0.5 || this.hero ? 1 : -1);
+      this.tilt = this.hero ? 0.32 : 0.22 + r() * 0.2;
+      this.boost = 0; this.boostTarget = 0;
+      this.px = 0; this.py = 0; this.tx = 0; this.ty = 0;
+      this.visible = false;
+      this.t0 = null;
+      this.labels = this.hero ? [
+        { v: 3, text: 'FACET 03 // 0.50' },
+        { v: 13, text: 'GIRDLE // 1.00' },
+        { v: this.model.V.length - 1, text: 'APEX // -1.55' },
+      ] : [];
+      this.resize();
+    }
+
+    resize() {
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const b = this.c.getBoundingClientRect();
+      this.w = Math.max(1, Math.round(b.width * dpr));
+      this.h = Math.max(1, Math.round(b.height * dpr));
+      this.dpr = dpr;
+      if (this.c.width !== this.w || this.c.height !== this.h) { this.c.width = this.w; this.c.height = this.h; }
+    }
+
+    project(v, cy, sy, cx, sx, scale, ox, oy) {
+      // rotate Y, then X, then perspective
+      const x = v[0] * cy + v[2] * sy;
+      const z0 = -v[0] * sy + v[2] * cy;
+      const y = v[1] * cx - z0 * sx;
+      const z = v[1] * sx + z0 * cx;
+      const p = 4.2 / (4.2 + z);
+      return [ox + x * scale * p, oy - y * scale * p, z];
+    }
+
+    draw(now) {
+      if (this.t0 === null) this.t0 = now;
+      const t = REDUCE ? 4 : (now - this.t0) / 1000;
+      const { ctx, w, h, dpr } = this;
+      ctx.clearRect(0, 0, w, h);
+
+      this.boost += (this.boostTarget - this.boost) * 0.08;
+      this.px += (this.tx - this.px) * 0.06;
+      this.py += (this.ty - this.py) * 0.06;
+      this.spin = (this.spin || 0) + (REDUCE ? 0 : this.speed * (1 + this.boost * 2.2) / 60);
+
+      const ay = this.phase + this.spin + this.px * 0.5;
+      const ax = this.tilt + Math.sin(t * 0.4) * 0.05 + this.py * 0.3;
+      const cy = Math.cos(ay), sy = Math.sin(ay), cx = Math.cos(ax), sx = Math.sin(ax);
+      const scale = this.hero
+        ? Math.min(w / 4.3, h / (this.model.ext * 3.1))
+        : Math.min(w / 2.5, h / (this.model.ext * 2.35));
+      const ox = w / 2, oy = h / 2 + (this.hero ? -h * 0.03 : 0);
+
+      if (this.hero) this.drawFloor(t, cy, sy, cx, sx, scale, ox, oy);
+      if (this.hero) this.drawOrbits(t, cx, sx, scale, ox, oy);
+
+      // core glow
+      const g = ctx.createRadialGradient(ox, oy, 0, ox, oy, scale * 0.9);
+      const ga = 0.16 + this.boost * 0.12 + Math.sin(t * 1.8) * 0.03;
+      g.addColorStop(0, `rgba(${GREEN},${ga})`);
+      g.addColorStop(1, `rgba(${GREEN},0)`);
+      ctx.fillStyle = g;
+      ctx.fillRect(0, 0, w, h);
+
+      // outer shell
+      const P = this.model.V.map(v => this.project(v, cy, sy, cx, sx, scale, ox, oy));
+      const ext = this.model.ext;
+      const scanY = REDUCE ? 99 : ext * 1.4 - ((t * 0.55) % 1) * ext * 2.8 * 1.6;
+      ctx.lineCap = 'round';
+      ctx.lineWidth = dpr;
+      const E = this.model.E;
+      for (let i = 0; i < E.length; i++) {
+        const a = P[E[i][0]], b = P[E[i][1]];
+        const reveal = REDUCE ? 1 : Math.min(1, Math.max(0, (t - 0.15 - i * (1.6 / E.length)) / 0.5));
+        if (reveal <= 0) continue;
+        const z = (a[2] + b[2]) / 2;
+        const depth = Math.min(1, Math.max(0, (1.1 - z) / 2.2)); // 1 = near
+        const my = (this.model.V[E[i][0]][1] + this.model.V[E[i][1]][1]) / 2;
+        const scan = Math.exp(-((my - scanY) ** 2) / 0.03);
+        const mix = Math.min(1, scan + this.boost * 0.35);
+        const col = WHITE.map((c, k) => Math.round(c + (GREEN[k] - c) * mix));
+        const alpha = (0.1 + depth * 0.62) * (0.75 + mix * 0.6);
+        ctx.strokeStyle = `rgba(${col},${Math.min(1, alpha)})`;
+        ctx.beginPath();
+        ctx.moveTo(a[0], a[1]);
+        ctx.lineTo(a[0] + (b[0] - a[0]) * reveal, a[1] + (b[1] - a[1]) * reveal);
+        ctx.stroke();
+      }
+
+      // vertices
+      const vr = REDUCE ? 1 : Math.min(1, Math.max(0, (t - 1.2) / 0.8));
+      for (let i = 0; i < P.length; i++) {
+        const depth = Math.min(1, Math.max(0, (1.1 - P[i][2]) / 2.2));
+        ctx.fillStyle = `rgba(${GREEN},${(0.15 + depth * 0.85) * vr})`;
+        const s = (1 + depth * 1.3) * dpr;
+        ctx.fillRect(P[i][0] - s / 2, P[i][1] - s / 2, s, s);
+      }
+
+      // inner core: counter-rotating, glowing
+      const ay2 = -ay * 1.7, c2 = Math.cos(ay2), s2 = Math.sin(ay2);
+      const C = this.core.V.map(v => this.project(v, c2, s2, cx, sx, scale, ox, oy));
+      ctx.save();
+      ctx.shadowColor = `rgba(${GREEN},0.9)`;
+      ctx.shadowBlur = (10 + this.boost * 10) * dpr;
+      ctx.lineWidth = 1.25 * dpr;
+      ctx.strokeStyle = `rgba(${GREEN},${0.85 * vr})`;
+      ctx.fillStyle = `rgba(${GREEN},${0.07 * vr})`;
+      ctx.beginPath();
+      for (const [i, j] of this.core.E) { ctx.moveTo(C[i][0], C[i][1]); ctx.lineTo(C[j][0], C[j][1]); }
+      ctx.stroke();
+      ctx.beginPath();
+      [1, 2, 3, 4].forEach((i, k) => (k ? ctx.lineTo(C[i][0], C[i][1]) : ctx.moveTo(C[i][0], C[i][1])));
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+
+      if (this.hero && w / dpr > 420) this.drawLabels(P, t);
+    }
+
+    drawFloor(t, cy, sy, cx, sx, scale, ox, oy) {
+      const { ctx, dpr } = this;
+      const y = -this.model.ext - 0.12, R = 3.2, step = 0.4;
+      const slide = REDUCE ? 0 : (t * 0.12) % step;
+      ctx.lineWidth = dpr;
+      const seg = (x1, z1, x2, z2) => {
+        const N = 10;
+        for (let i = 0; i < N; i++) {
+          const u1 = i / N, u2 = (i + 1) / N;
+          const a = [x1 + (x2 - x1) * u1, y, z1 + (z2 - z1) * u1];
+          const b = [x1 + (x2 - x1) * u2, y, z1 + (z2 - z1) * u2];
+          const d = Math.hypot((a[0] + b[0]) / 2, (a[2] + b[2]) / 2) / R;
+          if (d >= 1) continue;
+          const pa = this.project(a, cy, sy, cx, sx, scale, ox, oy);
+          const pb = this.project(b, cy, sy, cx, sx, scale, ox, oy);
+          ctx.strokeStyle = `rgba(${GREEN},${0.2 * (1 - d) ** 1.6})`;
+          ctx.beginPath(); ctx.moveTo(pa[0], pa[1]); ctx.lineTo(pb[0], pb[1]); ctx.stroke();
+        }
+      };
+      for (let k = -R; k <= R + 0.001; k += step) {
+        seg(k + slide, -R, k + slide, R);
+        seg(-R, k, R, k);
+      }
+    }
+
+    drawOrbits(t, cx, sx, scale, ox, oy) {
+      const { ctx, dpr } = this;
+      const rings = [{ r: 1.55, tilt: 0.25, sp: 0.35, col: WHITE }, { r: 1.85, tilt: -0.5, sp: -0.22, col: WARN }];
+      rings.forEach((o, n) => {
+        const ct = Math.cos(o.tilt), st = Math.sin(o.tilt);
+        const pt = a => {
+          const x = Math.cos(a) * o.r, z = Math.sin(a) * o.r;
+          return this.project([x * ct, x * st, z], 1, 0, cx, sx, scale, ox, oy);
+        };
+        ctx.lineWidth = dpr;
+        ctx.setLineDash([2 * dpr, 7 * dpr]);
+        ctx.strokeStyle = `rgba(${WHITE},0.22)`;
+        ctx.beginPath();
+        for (let i = 0; i <= 96; i++) { const p = pt((i / 96) * Math.PI * 2); i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1]); }
+        ctx.stroke();
+        ctx.setLineDash([]);
+        // travelling arc + marker
+        const a0 = t * o.sp + n * 2;
+        ctx.strokeStyle = `rgba(${o.col},0.8)`;
+        ctx.beginPath();
+        for (let i = 0; i <= 14; i++) { const p = pt(a0 - (i / 14) * 0.5 * Math.sign(o.sp)); i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1]); }
+        ctx.stroke();
+        const m = pt(a0), s = 3 * dpr;
+        ctx.fillStyle = `rgb(${o.col})`;
+        ctx.fillRect(m[0] - s / 2, m[1] - s / 2, s, s);
+      });
+    }
+
+    drawLabels(P, t) {
+      const { ctx, dpr, w } = this;
+      const a = REDUCE ? 1 : Math.min(1, Math.max(0, (t - 2) / 0.8));
+      if (a <= 0) return;
+      ctx.font = `${10 * dpr}px ui-monospace, Menlo, Consolas, monospace`;
+      ctx.textBaseline = 'middle';
+      this.labels.forEach((l, i) => {
+        const p = P[l.v];
+        const right = i % 2 === 0;
+        const ex = right ? Math.min(w - 150 * dpr, p[0] + 70 * dpr) : Math.max(150 * dpr, p[0] - 70 * dpr);
+        const ey = p[1] - (i === 2 ? -18 : 26) * dpr;
+        ctx.strokeStyle = `rgba(${WHITE},${0.4 * a})`;
+        ctx.lineWidth = dpr;
+        ctx.beginPath();
+        ctx.moveTo(p[0], p[1]); ctx.lineTo(ex, ey); ctx.lineTo(ex + (right ? 14 : -14) * dpr, ey);
+        ctx.stroke();
+        ctx.strokeStyle = `rgba(${GREEN},${a})`;
+        ctx.strokeRect(p[0] - 4 * dpr, p[1] - 4 * dpr, 8 * dpr, 8 * dpr);
+        ctx.fillStyle = `rgba(${WHITE},${0.75 * a})`;
+        ctx.textAlign = right ? 'left' : 'right';
+        ctx.fillText(l.text, ex + (right ? 20 : -20) * dpr, ey);
+      });
+    }
+  }
+
+  /* ── boot ── */
+  const wires = [...document.querySelectorAll('canvas[data-wire]')].map(c => new Wire(c));
+
+  if (wires.length) {
+    const byCanvas = new Map(wires.map(w => [w.c, w]));
+    if ('ResizeObserver' in window) {
+      const ro = new ResizeObserver(es => es.forEach(e => { const w = byCanvas.get(e.target); w.resize(); if (REDUCE) w.draw(0); }));
+      wires.forEach(w => ro.observe(w.c));
+    } else {
+      addEventListener('resize', () => wires.forEach(w => w.resize()));
+    }
+    const io = new IntersectionObserver(es => es.forEach(e => { byCanvas.get(e.target).visible = e.isIntersecting; }));
+    wires.forEach(w => io.observe(w.c));
+
+    wires.forEach(w => {
+      const host = w.c.closest('[data-wire-host]') || w.c.parentElement;
+      host.addEventListener('pointerenter', () => { w.boostTarget = 1; });
+      host.addEventListener('pointerleave', () => { w.boostTarget = 0; w.tx = 0; w.ty = 0; });
+      host.addEventListener('pointermove', e => {
+        const b = host.getBoundingClientRect();
+        w.tx = ((e.clientX - b.left) / b.width - 0.5) * 2;
+        w.ty = ((e.clientY - b.top) / b.height - 0.5) * 2;
+      });
+    });
+
+    if (REDUCE) {
+      wires.forEach(w => w.draw(0));
+    } else {
+      const loop = now => {
+        if (!document.hidden) for (const w of wires) if (w.visible) w.draw(now);
+        requestAnimationFrame(loop);
+      };
+      requestAnimationFrame(loop);
+    }
+  }
+
+  /* ── UTC clock chip ── */
+  const clock = document.querySelector('[data-clock]');
+  if (clock) {
+    const tick = () => { clock.textContent = new Date().toISOString().slice(11, 19) + ' UTC'; };
+    tick(); setInterval(tick, 1000);
+  }
+
+  /* ── post page: reading progress + active section ── */
+  const bar = document.querySelector('.progress');
+  const prose = document.querySelector('.prose');
+  if (bar && prose) {
+    const links = [...document.querySelectorAll('.toc a')];
+    const heads = links.map(a => document.getElementById(a.getAttribute('href').slice(1)));
+    const pct = document.querySelector('[data-pct]');
+    let queued = false;
+    const update = () => {
+      queued = false;
+      const b = prose.getBoundingClientRect();
+      const p = Math.min(1, Math.max(0, -b.top / Math.max(1, b.height - innerHeight * 0.6)));
+      bar.style.transform = `scaleX(${p})`;
+      if (pct) pct.textContent = String(Math.round(p * 100)).padStart(3, '0') + '%';
+      let on = -1;
+      heads.forEach((h, i) => { if (h && h.getBoundingClientRect().top < 140) on = i; });
+      links.forEach((a, i) => a.classList.toggle('on', i === on));
+    };
+    addEventListener('scroll', () => { if (!queued) { queued = true; requestAnimationFrame(update); } }, { passive: true });
+    addEventListener('resize', update);
+    update();
+  }
+})();

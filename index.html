@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>crystal.black — Brandon Massie</title>
+<meta name="description" content="crystal.black is the personal blog of Brandon Massie: notes on engineering, systems, and the variables people forget they can change.">
+<meta name="theme-color" content="#07080a">
+<meta property="og:title" content="crystal.black">
+<meta property="og:description" content="The personal blog of Brandon Massie.">
+<meta property="og:type" content="website">
+<link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="assets/style.css">
+</head>
+<body>
+
+<header class="topbar">
+  <div class="wrap">
+    <a class="brand" href="./" aria-label="crystal.black home">
+      <svg viewBox="0 0 32 32" fill="none" stroke="#6ff59a" stroke-width="1.6" stroke-linejoin="round" aria-hidden="true"><path d="M16 3 27 12 16 29 5 12Z"/><path d="M5 12h22M16 3l-4.5 9L16 29l4.5-17z"/></svg>
+      <span>crystal<b>.</b>black</span>
+    </a>
+    <div class="chips">
+      <span class="chip hide-s"><i class="dot"></i>Sys nominal</span>
+      <span class="chip hide-s" data-clock>--:--:-- UTC</span>
+      <a class="chip" href="#log">Log</a>
+    </div>
+  </div>
+</header>
+
+<section class="hero" data-wire-host>
+  <div class="wrap">
+    <div class="hero-copy">
+      <div class="label rise"><span class="green">//</span> Personal log &nbsp;·&nbsp; Brandon Massie</div>
+      <h1 class="rise d1">crystal<span>.</span>black</h1>
+      <p class="lede rise d2">Notes from a software and DevSecOps engineer on systems, people, and the variables most of us forget we're allowed to change.</p>
+      <div class="readout rise d3">
+        <div><span class="label">Entries</span><span class="v">001</span></div>
+        <div><span class="label">Last write</span><span class="v">2026-12-08</span></div>
+        <div><span class="label">Signal</span>
+          <div class="bars" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+        </div>
+      </div>
+    </div>
+    <div class="hero-canvas" aria-hidden="true">
+      <canvas data-wire="hero" data-seed="crystal.black"></canvas>
+    </div>
+  </div>
+</section>
+
+<main class="wrap" id="log">
+  <div class="section-head"><span class="label"><span class="green">01</span> &nbsp;/&nbsp; Log entries</span></div>
+
+  <div class="cards">
+    <a class="card panel rise d2" href="posts/no-is-a-variable/" data-wire-host>
+      <div class="card-body">
+        <div class="card-meta">
+          <span class="label green">Log 001</span>
+          <span class="label">2026-12-08</span>
+          <span class="label">6 min read</span>
+          <span class="label">Conversation</span>
+        </div>
+        <h2>No Is a Variable, Not a Constant</h2>
+        <p>Why a rejection says more about the circumstances that produced it than about what is actually possible, and how to decide which walls are worth accepting.</p>
+        <div class="card-foot">
+          <span class="label">Status: <span class="green">published</span></span>
+          <span class="label go">Read entry →</span>
+        </div>
+      </div>
+      <div class="card-wire" aria-hidden="true">
+        <span class="label tag tl">Obj // no.var</span>
+        <canvas data-wire="card" data-seed="no-is-a-variable"></canvas>
+        <span class="label tag br green">Tracking</span>
+      </div>
+    </a>
+
+    <div class="empty-slot">
+      <span class="label">Log 002</span>
+      <span class="label">Awaiting transmission<span class="green"> _</span></span>
+    </div>
+  </div>
+</main>
+
+<footer>
+  <div class="wrap">
+    <span class="label">© 2026 Brandon Massie</span>
+    <span class="label">crystal.black <span class="green">//</span> end of line</span>
+  </div>
+</footer>
+
+<script src="assets/site.js"></script>
+</body>
+</html>
