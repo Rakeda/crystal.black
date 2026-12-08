@@ -496,7 +496,7 @@
     }
   }
 
-  /* ── faded technical backdrop: pulses running along the page grid, blinking markers, a scan line ── */
+  /* ── faded technical backdrop: pulses running along the page grid and blinking markers ── */
   const bg = document.querySelector('canvas[data-bg]');
   if (bg) {
     const ctx = bg.getContext('2d'), G = 56, R = Math.random;
@@ -529,16 +529,6 @@
       last = t;
       ctx.clearRect(0, 0, W, H);
       ctx.lineWidth = 1;
-
-      // scan line
-      const sy = ((t * 38) % (H + 240)) - 120;
-      const sg = ctx.createLinearGradient(0, sy - 90, 0, sy);
-      sg.addColorStop(0, `rgba(${GREEN},0)`);
-      sg.addColorStop(1, `rgba(${GREEN},0.07)`);
-      ctx.fillStyle = sg;
-      ctx.fillRect(0, sy - 90, W, 90);
-      ctx.fillStyle = `rgba(${GREEN},0.22)`;
-      ctx.fillRect(0, sy, W, 1);
 
       // pulses along grid lines
       for (let i = 0; i < pulses.length; i++) {

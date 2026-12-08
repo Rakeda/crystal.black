@@ -268,17 +268,6 @@ a.chip:hover { border-color: var(--green); color: var(--green); }
 .card-wire .tag { position: absolute; z-index: 1; }
 .card-wire .tl { top: 12px; left: 14px; }
 .card-wire .br { bottom: 12px; right: 14px; }
-/* sweep line */
-.card-wire::after {
-  content: "";
-  position: absolute; left: 0; right: 0; top: 0; height: 40%;
-  background: linear-gradient(180deg, transparent, rgba(111, 245, 154, 0.07) 90%, rgba(111, 245, 154, 0.5));
-  transform: translateY(-100%);
-  animation: sweep 5.5s linear infinite;
-  pointer-events: none;
-}
-@keyframes sweep { to { transform: translateY(260%); } }
-
 .empty-slot {
   padding: 22px 30px;
   border: 1px dashed var(--line-2);
@@ -440,6 +429,5 @@ footer .wrap {
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
   .rise { opacity: 1; transform: none; }
-  .card-wire::after { display: none; }
   html { scroll-behavior: auto; }
 }
