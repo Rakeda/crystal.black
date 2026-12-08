@@ -494,6 +494,96 @@
     }
   }
 
+  /* ── faded technical backdrop: pulses running along the page grid, blinking markers, a scan line ── */
+  const bg = document.querySelector('canvas[data-bg]');
+  if (bg) {
+    const ctx = bg.getContext('2d'), G = 56, R = Math.random;
+    let W = 0, H = 0, pulses = [], marks = [], last = 0;
+    const newPulse = scatter => {
+      const horiz = R() < 0.55, span = horiz ? W : H, dir = R() < 0.5 ? 1 : -1, len = 70 + R() * 150;
+      return {
+        horiz, dir, len,
+        line: Math.floor(R() * ((horiz ? H : W) / G + 1)) * G,
+        pos: scatter ? R() * span : dir > 0 ? -len : span + len,
+        v: 35 + R() * 80,
+        col: R() < 0.12 ? RED : GREEN,
+      };
+    };
+    const newMark = () => ({
+      x: Math.floor(R() * (W / G + 1)) * G, y: Math.floor(R() * (H / G + 1)) * G,
+      phase: R() * 6.28, period: 5 + R() * 6, label: R() < 0.4,
+    });
+    const size = () => {
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      W = innerWidth; H = innerHeight;
+      bg.width = Math.round(W * dpr); bg.height = Math.round(H * dpr);
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      const n = Math.max(6, Math.min(22, Math.round((W * H) / 70000)));
+      pulses = Array.from({ length: n }, () => newPulse(true));
+      marks = Array.from({ length: n }, newMark);
+    };
+    const draw = now => {
+      const t = now / 1000, dt = Math.min(0.05, last ? t - last : 0);
+      last = t;
+      ctx.clearRect(0, 0, W, H);
+      ctx.lineWidth = 1;
+
+      // scan line
+      const sy = ((t * 38) % (H + 240)) - 120;
+      const sg = ctx.createLinearGradient(0, sy - 90, 0, sy);
+      sg.addColorStop(0, `rgba(${GREEN},0)`);
+      sg.addColorStop(1, `rgba(${GREEN},0.07)`);
+      ctx.fillStyle = sg;
+      ctx.fillRect(0, sy - 90, W, 90);
+      ctx.fillStyle = `rgba(${GREEN},0.22)`;
+      ctx.fillRect(0, sy, W, 1);
+
+      // pulses along grid lines
+      for (let i = 0; i < pulses.length; i++) {
+        const p = pulses[i];
+        p.pos += p.v * p.dir * dt;
+        const span = p.horiz ? W : H;
+        if (p.pos < -p.len - 10 || p.pos > span + p.len + 10) { pulses[i] = newPulse(false); continue; }
+        const tail = p.pos - p.len * p.dir;
+        const [x0, y0, x1, y1] = p.horiz ? [tail, p.line, p.pos, p.line] : [p.line, tail, p.line, p.pos];
+        const g = ctx.createLinearGradient(x0, y0, x1, y1);
+        g.addColorStop(0, `rgba(${p.col},0)`);
+        g.addColorStop(1, `rgba(${p.col},0.55)`);
+        ctx.strokeStyle = g;
+        ctx.beginPath(); ctx.moveTo(x0, y0 + 0.5); ctx.lineTo(x1, y1 + 0.5); ctx.stroke();
+        ctx.fillStyle = `rgba(${p.col},0.8)`;
+        ctx.fillRect(x1 - 1.5, y1 - 1, 3, 3);
+      }
+
+      // markers at grid intersections
+      ctx.font = '9px ui-monospace, Menlo, Consolas, monospace';
+      ctx.textBaseline = 'top';
+      for (let i = 0; i < marks.length; i++) {
+        const m = marks[i];
+        const s = Math.sin((t * 6.28) / m.period + m.phase);
+        if (s <= 0) { if (!m.hid) { m.hid = true; } continue; }
+        if (m.hid) { Object.assign(m, newMark(), { phase: -(t * 6.28) / m.period, period: m.period, hid: false }); }
+        const a = s * s * 0.5;
+        ctx.strokeStyle = `rgba(${WHITE},${a})`;
+        ctx.beginPath();
+        ctx.moveTo(m.x - 5, m.y + 0.5); ctx.lineTo(m.x + 6, m.y + 0.5);
+        ctx.moveTo(m.x + 0.5, m.y - 5); ctx.lineTo(m.x + 0.5, m.y + 6);
+        ctx.stroke();
+        if (m.label) {
+          ctx.fillStyle = `rgba(${WHITE},${a * 0.8})`;
+          ctx.fillText(`x:${String(m.x).padStart(4, '0')} y:${String(m.y).padStart(4, '0')}`, m.x + 8, m.y + 6);
+        }
+      }
+    };
+    size();
+    addEventListener('resize', () => { size(); if (REDUCE) draw(2000); });
+    if (REDUCE) draw(2000);
+    else {
+      const loop = now => { if (!document.hidden) draw(now); requestAnimationFrame(loop); };
+      requestAnimationFrame(loop);
+    }
+  }
+
   /* ── UTC clock chip ── */
   const clock = document.querySelector('[data-clock]');
   if (clock) {
