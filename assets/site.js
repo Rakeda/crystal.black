@@ -146,12 +146,14 @@
       const t = REDUCE ? 4 : (now - this.t0) / 1000;
       const { ctx, w, h, dpr } = this;
       ctx.clearRect(0, 0, w, h);
+      this.dt = Math.min(0.05, this.last ? (now - this.last) / 1000 : 0);
+      this.last = now;
       if (this.wall) { this.drawWall(t); return; }
 
       this.boost += (this.boostTarget - this.boost) * 0.08;
       this.px += (this.tx - this.px) * 0.06;
       this.py += (this.ty - this.py) * 0.06;
-      this.spin = (this.spin || 0) + (REDUCE ? 0 : this.speed * (1 + this.boost * 2.2) / 60);
+      this.spin = (this.spin || 0) + (REDUCE ? 0 : this.speed * (1 + this.boost * 2.2) * this.dt);
 
       const ay = this.phase + this.spin + this.px * 0.5;
       const ax = this.tilt + Math.sin(t * 0.4) * 0.05 + this.py * 0.3;
@@ -233,9 +235,9 @@
       this.boost += (this.boostTarget - this.boost) * 0.08;
       this.px += (this.tx - this.px) * 0.06;
       this.py += (this.ty - this.py) * 0.06;
-      this.spin = (this.spin || 0) + (REDUCE ? 0 : 0.26 * (1 + this.boost * 1.6) / 60);
+      this.spin = (this.spin || 0) + (REDUCE ? 0 : 0.26 * (1 + this.boost * 0.8) * this.dt);
 
-      const ay = Math.sin(this.spin * 2.4 + 0.6) * 0.8 + this.px * 0.4;
+      const ay = Math.sin(this.spin * 1.0 + 0.6) * 0.8 + this.px * 0.4;
       const ax = 0.2 + Math.sin(t * 0.4) * 0.03 + this.py * 0.2;
       const cy = Math.cos(ay), sy = Math.sin(ay), cx = Math.cos(ax), sx = Math.sin(ax);
       const scale = Math.min(w / 4.6, h / 2.9);
