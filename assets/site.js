@@ -59,6 +59,34 @@
     return { V, E, ext };
   }
 
+  /* wall: half-width, half-height, half-depth, brick grid, and how far out arrows travel */
+  const WALL = { w: 1.2, h: 0.7, d: 0.13, rows: 5, bw: 0.6, bh: 0.28, reach: 2.05 };
+  const GREEN_ROUTES = [
+    { x: 0.5, y: 0.3, sx: 1.6, sy: 0.3, d: 1 },    // round the right end
+    { x: -0.4, y: -0.2, sx: -1.6, sy: -0.2, d: -1 }, // round the left end
+    { x: 0.1, y: 0.1, sx: 0.1, sy: 1.1, d: 1 },    // over the top
+    { x: -0.7, y: 0.4, sx: -1.55, sy: 0.4, d: 1 },
+    { x: 0.6, y: -0.35, sx: 1.55, sy: -0.35, d: -1 },
+    { x: -0.3, y: 0.2, sx: -0.3, sy: 1.05, d: -1 },
+  ];
+  function buildWall() {
+    // segments: [from, to, isOutline]
+    const S = [], { w, h, d, rows, bw, bh } = WALL;
+    for (const z of [-d, d]) {
+      for (let r = 0; r <= rows; r++) S.push([[-w, -h + r * bh, z], [w, -h + r * bh, z], r === 0 || r === rows]);
+      for (let r = 0; r < rows; r++) {
+        for (let x = -w + (r % 2 ? bw / 2 : 0); x <= w + 0.001; x += bw) {
+          const end = Math.abs(Math.abs(x) - w) < 0.001;
+          if (end && r % 2) continue;
+          S.push([[x, -h + r * bh, z], [x, -h + (r + 1) * bh, z], false]);
+        }
+      }
+      S.push([[-w, -h, z], [-w, h, z], true], [[w, -h, z], [w, h, z], true]);
+    }
+    for (const x of [-w, w]) for (let r = 0; r <= rows; r++) S.push([[x, -h + r * bh, -d], [x, -h + r * bh, d], r === 0 || r === rows]);
+    return S;
+  }
+
   function buildCore(scale) {
     const s = scale;
     const V = [[0, s * 1.5, 0], [s, 0, 0], [0, 0, s], [-s, 0, 0], [0, 0, -s], [0, -s * 1.5, 0]];
@@ -88,6 +116,8 @@
         { v: 13, text: 'GIRDLE // 1.00' },
         { v: this.model.V.length - 1, text: 'APEX // -1.55' },
       ] : [];
+      this.wall = this.kind === 'wall';
+      if (this.wall) this.bricks = buildWall();
       this.resize();
     }
 
@@ -115,6 +145,7 @@
       const t = REDUCE ? 4 : (now - this.t0) / 1000;
       const { ctx, w, h, dpr } = this;
       ctx.clearRect(0, 0, w, h);
+      if (this.wall) { this.drawWall(t); return; }
 
       this.boost += (this.boostTarget - this.boost) * 0.08;
       this.px += (this.tx - this.px) * 0.06;
@@ -193,6 +224,146 @@
       ctx.restore();
 
       if (this.hero && w / dpr > 420) this.drawLabels(P, t);
+    }
+
+    /* ── the wall: green arrows route around it, red arrows hit it and die ── */
+    drawWall(t) {
+      const { ctx, w, h, dpr } = this;
+      this.boost += (this.boostTarget - this.boost) * 0.08;
+      this.px += (this.tx - this.px) * 0.06;
+      this.py += (this.ty - this.py) * 0.06;
+      this.spin = (this.spin || 0) + (REDUCE ? 0 : 0.26 * (1 + this.boost * 1.6) / 60);
+
+      const ay = 0.55 + this.spin + this.px * 0.5;
+      const ax = 0.36 + Math.sin(t * 0.4) * 0.04 + this.py * 0.25;
+      const cy = Math.cos(ay), sy = Math.sin(ay), cx = Math.cos(ax), sx = Math.sin(ax);
+      const scale = Math.min(w / 4.7, h / 3.3);
+      const ox = w / 2, oy = h / 2;
+      const P = v => this.project(v, cy, sy, cx, sx, scale, ox, oy);
+      const near = z => Math.min(1, Math.max(0, (2 - z) / 4)); // 1 = close to the viewer
+      const line = (a, b) => { ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); ctx.stroke(); };
+
+      // soft glow behind the wall
+      const g = ctx.createRadialGradient(ox, oy, 0, ox, oy, scale * 1.5);
+      g.addColorStop(0, `rgba(${GREEN},${0.1 + this.boost * 0.06})`);
+      g.addColorStop(1, `rgba(${GREEN},0)`);
+      ctx.fillStyle = g;
+      ctx.fillRect(0, 0, w, h);
+
+      // brickwork
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+      ctx.lineWidth = dpr;
+      const B = this.bricks;
+      for (let i = 0; i < B.length; i++) {
+        const reveal = REDUCE ? 1 : Math.min(1, Math.max(0, (t - 0.15 - i * (1.5 / B.length)) / 0.45));
+        if (reveal <= 0) continue;
+        const a = P(B[i][0]), b = P(B[i][1]);
+        const d = near((a[2] + b[2]) / 2);
+        ctx.strokeStyle = `rgba(${WHITE},${(0.12 + d * 0.6) * (B[i][2] ? 1 : 0.6)})`;
+        line(a, [a[0] + (b[0] - a[0]) * reveal, a[1] + (b[1] - a[1]) * reveal]);
+      }
+
+      const fade = REDUCE ? 1 : Math.min(1, Math.max(0, (t - 1.4) / 0.8));
+      const head = (p, q, col, alpha) => {
+        // arrowhead at p, pointing away from q
+        const ang = Math.atan2(p[1] - q[1], p[0] - q[0]), L = 7 * dpr;
+        ctx.strokeStyle = `rgba(${col},${alpha})`;
+        ctx.beginPath();
+        ctx.moveTo(p[0] - Math.cos(ang - 0.45) * L, p[1] - Math.sin(ang - 0.45) * L);
+        ctx.lineTo(p[0], p[1]);
+        ctx.lineTo(p[0] - Math.cos(ang + 0.45) * L, p[1] - Math.sin(ang + 0.45) * L);
+        ctx.stroke();
+      };
+
+      // green: find another way round (left, right, or over the top)
+      ctx.save();
+      ctx.shadowColor = `rgba(${GREEN},0.8)`;
+      ctx.shadowBlur = 8 * dpr;
+      ctx.lineWidth = 1.4 * dpr;
+      for (let k = 0; k < GREEN_ROUTES.length; k++) {
+        const r = GREEN_ROUTES[k];
+        const u = ((t * (0.2 + this.boost * 0.08) + k / GREEN_ROUTES.length) % 1) * 1.25 - 0.1;
+        const at = q => {
+          const bump = Math.exp(-(((q - 0.5) / 0.2) ** 2));
+          return [r.x + (r.sx - r.x) * bump, r.y + (r.sy - r.y) * bump, r.d * (-WALL.reach + 2 * WALL.reach * q)];
+        };
+        const edge = Math.min(1, Math.min(u + 0.1, 1.15 - u) / 0.15);
+        if (edge <= 0) continue;
+        const N = 12, len = 0.2;
+        let prev = P(at(u - len));
+        for (let i = 1; i <= N; i++) {
+          const p = P(at(u - len + (len * i) / N));
+          ctx.strokeStyle = `rgba(${GREEN},${(i / N) * (0.35 + near(p[2]) * 0.65) * edge * fade})`;
+          line(prev, p);
+          if (i === N) head(p, prev, GREEN, (0.4 + near(p[2]) * 0.6) * edge * fade);
+          prev = p;
+        }
+      }
+      ctx.restore();
+
+      // red: fly straight in, hit a brick, break apart
+      const T = 2.9, FLY = 1.25, DIE = 1.1;
+      ctx.lineWidth = 1.4 * dpr;
+      for (let k = 0; k < 3; k++) {
+        const tt = t + k * (T / 3) + 0.4;
+        const local = tt % T, r = rng(hash('hit' + k + ':' + Math.floor(tt / T)));
+        const side = r() > 0.5 ? 1 : -1;
+        const hx = (r() * 2 - 1) * (WALL.w - 0.15), hy = (r() * 2 - 1) * (WALL.h - 0.12);
+        const face = -side * WALL.d;
+        if (local < FLY) {
+          const q = (local / FLY) ** 1.6;
+          const z = -side * (WALL.reach - (WALL.reach - WALL.d) * q);
+          const tail = -side * Math.min(WALL.reach, Math.abs(z) + 0.55);
+          const a = P([hx, hy, tail]), b = P([hx, hy, z]);
+          const al = Math.min(1, local / 0.25) * (0.45 + near(b[2]) * 0.55) * fade;
+          const grad = ctx.createLinearGradient(a[0], a[1], b[0], b[1]);
+          grad.addColorStop(0, `rgba(${WARN},0)`);
+          grad.addColorStop(1, `rgba(${WARN},${al})`);
+          ctx.strokeStyle = grad;
+          line(a, b);
+          head(b, a, WARN, al);
+        } else if (local < FLY + DIE) {
+          const q = (local - FLY) / DIE, out = 1 - q;
+          const al = out * fade;
+          // the brick that took the hit flashes
+          const row = Math.min(WALL.rows - 1, Math.floor((hy + WALL.h) / WALL.bh));
+          const off = row % 2 ? WALL.bw / 2 : 0;
+          const x0 = Math.max(-WALL.w, Math.floor((hx + WALL.w - off) / WALL.bw) * WALL.bw + off - WALL.w);
+          const x1 = Math.min(WALL.w, x0 + WALL.bw), y0 = -WALL.h + row * WALL.bh, y1 = y0 + WALL.bh;
+          const c = [[x0, y0], [x1, y0], [x1, y1], [x0, y1]].map(([x, y]) => P([x, y, face]));
+          ctx.beginPath();
+          c.forEach((p, i) => (i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1])));
+          ctx.closePath();
+          ctx.fillStyle = `rgba(${WARN},${0.3 * out * out * fade})`;
+          ctx.fill();
+          ctx.strokeStyle = `rgba(${WARN},${al})`;
+          ctx.stroke();
+          // crumpling shaft: what is left of the arrow buckles and shortens
+          const rem = Math.max(0, 1 - q * 3.2) * 0.5;
+          if (rem > 0) {
+            const mid = P([hx + 0.07, hy - 0.05 * q, face - side * rem * 0.5]);
+            const end = P([hx - 0.03, hy - 0.12 * q, face - side * rem]);
+            const hit = P([hx, hy, face]);
+            ctx.strokeStyle = `rgba(${WARN},${al})`;
+            ctx.beginPath(); ctx.moveTo(hit[0], hit[1]); ctx.lineTo(mid[0], mid[1]); ctx.lineTo(end[0], end[1]); ctx.stroke();
+          }
+          // shards bounce back off the face and fall
+          for (let j = 0; j < 7; j++) {
+            const vx = (r() - 0.5) * 1.5, vy = r() * 0.9 + 0.1, vz = -side * (0.35 + r() * 0.9), rot = r() * 6.28, sp = (r() - 0.5) * 9;
+            const s = q * DIE;
+            const pos = [hx + vx * s, hy + vy * s - 1.7 * s * s, face + vz * s];
+            const p = P(pos), L = (5 - 3 * q) * dpr, an = rot + sp * s;
+            ctx.strokeStyle = `rgba(${WARN},${al * (0.5 + near(p[2]) * 0.5)})`;
+            line([p[0] - Math.cos(an) * L, p[1] - Math.sin(an) * L], [p[0] + Math.cos(an) * L, p[1] + Math.sin(an) * L]);
+          }
+          // impact cross
+          const hit = P([hx, hy, face]), R = (4 + q * 16) * dpr;
+          ctx.strokeStyle = `rgba(${WARN},${al * out})`;
+          line([hit[0] - R, hit[1]], [hit[0] + R, hit[1]]);
+          line([hit[0], hit[1] - R], [hit[0], hit[1] + R]);
+        }
+      }
     }
 
     drawFloor(t, cy, sy, cx, sx, scale, ox, oy) {
