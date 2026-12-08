@@ -6,6 +6,7 @@
   const GREEN = [111, 245, 154];
   const WHITE = [214, 226, 220];
   const WARN = [255, 107, 61];
+  const RED = [255, 52, 64];
 
   /* ── deterministic randomness so every post gets its own stable crystal ── */
   function hash(str) {
@@ -234,10 +235,10 @@
       this.py += (this.ty - this.py) * 0.06;
       this.spin = (this.spin || 0) + (REDUCE ? 0 : 0.26 * (1 + this.boost * 1.6) / 60);
 
-      const ay = 0.55 + this.spin + this.px * 0.5;
-      const ax = 0.36 + Math.sin(t * 0.4) * 0.04 + this.py * 0.25;
+      const ay = Math.sin(this.spin * 2.4 + 0.6) * 0.8 + this.px * 0.4;
+      const ax = 0.2 + Math.sin(t * 0.4) * 0.03 + this.py * 0.2;
       const cy = Math.cos(ay), sy = Math.sin(ay), cx = Math.cos(ax), sx = Math.sin(ax);
-      const scale = Math.min(w / 4.7, h / 3.3);
+      const scale = Math.min(w / 4.6, h / 2.9);
       const ox = w / 2, oy = h / 2;
       const P = v => this.project(v, cy, sy, cx, sx, scale, ox, oy);
       const near = z => Math.min(1, Math.max(0, (2 - z) / 4)); // 1 = close to the viewer
@@ -254,20 +255,29 @@
       ctx.lineCap = 'round';
       ctx.lineJoin = 'round';
       ctx.lineWidth = dpr;
+      for (const z of [WALL.d, -WALL.d]) {
+        const c = [[-WALL.w, -WALL.h], [WALL.w, -WALL.h], [WALL.w, WALL.h], [-WALL.w, WALL.h]].map(([x, y]) => P([x, y, z]));
+        ctx.beginPath();
+        c.forEach((p, i) => (i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1])));
+        ctx.closePath();
+        ctx.fillStyle = `rgba(${WHITE},${0.035 * (REDUCE ? 1 : Math.min(1, t / 1.5))})`;
+        ctx.fill();
+      }
       const B = this.bricks;
       for (let i = 0; i < B.length; i++) {
         const reveal = REDUCE ? 1 : Math.min(1, Math.max(0, (t - 0.15 - i * (1.5 / B.length)) / 0.45));
         if (reveal <= 0) continue;
         const a = P(B[i][0]), b = P(B[i][1]);
         const d = near((a[2] + b[2]) / 2);
-        ctx.strokeStyle = `rgba(${WHITE},${(0.12 + d * 0.6) * (B[i][2] ? 1 : 0.6)})`;
+        ctx.lineWidth = (B[i][2] ? 1.7 : 1) * dpr;
+        ctx.strokeStyle = `rgba(${WHITE},${B[i][2] ? 0.35 + d * 0.6 : 0.05 + d * 0.14})`;
         line(a, [a[0] + (b[0] - a[0]) * reveal, a[1] + (b[1] - a[1]) * reveal]);
       }
 
       const fade = REDUCE ? 1 : Math.min(1, Math.max(0, (t - 1.4) / 0.8));
-      const head = (p, q, col, alpha) => {
+      const head = (p, q, col, alpha, size = 7) => {
         // arrowhead at p, pointing away from q
-        const ang = Math.atan2(p[1] - q[1], p[0] - q[0]), L = 7 * dpr;
+        const ang = Math.atan2(p[1] - q[1], p[0] - q[0]), L = size * dpr;
         ctx.strokeStyle = `rgba(${col},${alpha})`;
         ctx.beginPath();
         ctx.moveTo(p[0] - Math.cos(ang - 0.45) * L, p[1] - Math.sin(ang - 0.45) * L);
@@ -303,26 +313,29 @@
       ctx.restore();
 
       // red: fly straight in, hit a brick, break apart
-      const T = 2.9, FLY = 1.25, DIE = 1.1;
-      ctx.lineWidth = 1.4 * dpr;
-      for (let k = 0; k < 3; k++) {
-        const tt = t + k * (T / 3) + 0.4;
+      const T = 3.2, FLY = 1.3, DIE = 1.2, SHOTS = 5;
+      ctx.save();
+      ctx.shadowColor = `rgba(${RED},0.9)`;
+      ctx.shadowBlur = 10 * dpr;
+      ctx.lineWidth = 2.2 * dpr;
+      for (let k = 0; k < SHOTS; k++) {
+        const tt = t + k * (T / SHOTS) + 0.4;
         const local = tt % T, r = rng(hash('hit' + k + ':' + Math.floor(tt / T)));
-        const side = r() > 0.5 ? 1 : -1;
+        const side = 1;
         const hx = (r() * 2 - 1) * (WALL.w - 0.15), hy = (r() * 2 - 1) * (WALL.h - 0.12);
         const face = -side * WALL.d;
         if (local < FLY) {
           const q = (local / FLY) ** 1.6;
           const z = -side * (WALL.reach - (WALL.reach - WALL.d) * q);
-          const tail = -side * Math.min(WALL.reach, Math.abs(z) + 0.55);
+          const tail = -side * Math.min(WALL.reach, Math.abs(z) + 0.85);
           const a = P([hx, hy, tail]), b = P([hx, hy, z]);
-          const al = Math.min(1, local / 0.25) * (0.45 + near(b[2]) * 0.55) * fade;
+          const al = Math.min(1, local / 0.2) * fade;
           const grad = ctx.createLinearGradient(a[0], a[1], b[0], b[1]);
-          grad.addColorStop(0, `rgba(${WARN},0)`);
-          grad.addColorStop(1, `rgba(${WARN},${al})`);
+          grad.addColorStop(0, `rgba(${RED},0)`);
+          grad.addColorStop(1, `rgba(${RED},${al})`);
           ctx.strokeStyle = grad;
           line(a, b);
-          head(b, a, WARN, al);
+          head(b, a, RED, al, 10);
         } else if (local < FLY + DIE) {
           const q = (local - FLY) / DIE, out = 1 - q;
           const al = out * fade;
@@ -335,9 +348,9 @@
           ctx.beginPath();
           c.forEach((p, i) => (i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1])));
           ctx.closePath();
-          ctx.fillStyle = `rgba(${WARN},${0.3 * out * out * fade})`;
+          ctx.fillStyle = `rgba(${RED},${0.45 * out * out * fade})`;
           ctx.fill();
-          ctx.strokeStyle = `rgba(${WARN},${al})`;
+          ctx.strokeStyle = `rgba(${RED},${al})`;
           ctx.stroke();
           // crumpling shaft: what is left of the arrow buckles and shortens
           const rem = Math.max(0, 1 - q * 3.2) * 0.5;
@@ -345,7 +358,7 @@
             const mid = P([hx + 0.07, hy - 0.05 * q, face - side * rem * 0.5]);
             const end = P([hx - 0.03, hy - 0.12 * q, face - side * rem]);
             const hit = P([hx, hy, face]);
-            ctx.strokeStyle = `rgba(${WARN},${al})`;
+            ctx.strokeStyle = `rgba(${RED},${al})`;
             ctx.beginPath(); ctx.moveTo(hit[0], hit[1]); ctx.lineTo(mid[0], mid[1]); ctx.lineTo(end[0], end[1]); ctx.stroke();
           }
           // shards bounce back off the face and fall
@@ -354,16 +367,17 @@
             const s = q * DIE;
             const pos = [hx + vx * s, hy + vy * s - 1.7 * s * s, face + vz * s];
             const p = P(pos), L = (5 - 3 * q) * dpr, an = rot + sp * s;
-            ctx.strokeStyle = `rgba(${WARN},${al * (0.5 + near(p[2]) * 0.5)})`;
+            ctx.strokeStyle = `rgba(${RED},${al * (0.5 + near(p[2]) * 0.5)})`;
             line([p[0] - Math.cos(an) * L, p[1] - Math.sin(an) * L], [p[0] + Math.cos(an) * L, p[1] + Math.sin(an) * L]);
           }
           // impact cross
           const hit = P([hx, hy, face]), R = (4 + q * 16) * dpr;
-          ctx.strokeStyle = `rgba(${WARN},${al * out})`;
+          ctx.strokeStyle = `rgba(${RED},${al * out})`;
           line([hit[0] - R, hit[1]], [hit[0] + R, hit[1]]);
           line([hit[0], hit[1] - R], [hit[0], hit[1] + R]);
         }
       }
+      ctx.restore();
     }
 
     drawFloor(t, cy, sy, cx, sx, scale, ox, oy) {
