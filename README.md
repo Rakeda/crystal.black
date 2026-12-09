@@ -16,3 +16,9 @@ Personal blog of Brandon Massie. Plain static HTML, CSS and JS: no build step, h
 2. Add an entry for it to `posts.json` (`slug`, `title`, `date`, `minutes`, `kind`, `excerpt`).
 
 That is all: the home page card, the entry count and the Word Network pick it up on their own.
+
+## Share images
+
+Every page has its own 1200x630 preview image for social links, in `assets/og/`. `tools/og.py` renders them from `tools/og.html` and writes the matching meta tags into each page. A GitHub Action runs it on every push, so a new post gets its image and tags automatically (pull afterwards to pick up the commit it adds). To run it yourself: `python3 tools/og.py`.
+
+See `CLAUDE.md` for how the whole site fits together.

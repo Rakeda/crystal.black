@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="robots" content="noindex">
+<title>crystal.black — share image template</title>
+<link rel="stylesheet" href="../assets/style.css">
+<style>
+  /* Rendered at exactly 1200x630 by tools/og.py to make the social share images. */
+  html, body { width: 1200px; height: 630px; min-height: 0; overflow: hidden; }
+  .og { position: relative; width: 1200px; height: 630px; display: grid; grid-template-columns: 640px 1fr; }
+  .og-text { padding: 56px 24px 52px 64px; display: flex; flex-direction: column; min-width: 0; }
+  .og-brand { display: flex; align-items: center; gap: 14px; font-family: var(--mono); font-size: 26px; letter-spacing: 0.02em; color: var(--text); }
+  .og-brand svg { width: 38px; height: 38px; }
+  .og-brand b { color: var(--green); font-weight: 400; }
+  .og-label { margin-top: auto; font-family: var(--mono); font-size: 19px; letter-spacing: 0.16em; text-transform: uppercase; color: var(--green); }
+  .og-title { margin: 18px 0 0; font-weight: 700; letter-spacing: -0.025em; line-height: 1.04; color: #fff; text-wrap: balance; }
+  .og-sub { margin: 22px 0 0; font-size: 23px; line-height: 1.4; color: var(--soft); max-width: 540px;
+    display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; overflow: hidden; }
+  .og-foot { margin-top: auto; padding-top: 28px; display: flex; gap: 18px; align-items: center; font-family: var(--mono); font-size: 18px; letter-spacing: 0.1em; text-transform: uppercase; color: var(--dim); }
+  .og-foot i { width: 5px; height: 5px; border-radius: 50%; background: var(--warn); }
+  .og-art { position: relative; margin: 34px 34px 34px 10px; border: 1px solid var(--line); border-radius: 18px; background: rgba(255,255,255,0.022); overflow: hidden; }
+  .og-art canvas, .og-art svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+  .og-art .tag { position: absolute; z-index: 1; font-family: var(--mono); font-size: 14px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--dim); }
+  .og-art .tl { top: 18px; left: 20px; } .og-art .br { bottom: 18px; right: 20px; color: var(--green); }
+  .og-frame { position: absolute; inset: 0; border: 1px solid var(--line-2); pointer-events: none; }
+</style>
+</head>
+<body>
+<div class="og">
+  <div class="og-text">
+    <div class="og-brand">
+      <svg viewBox="0 0 32 32" fill="none" stroke="#6ff59a" stroke-width="1.6" stroke-linejoin="round"><path d="M16 3 27 12 16 29 5 12Z"/><path d="M5 12h22M16 3l-4.5 9L16 29l4.5-17z"/></svg>
+      <span>crystal<b>.</b>black</span>
+    </div>
+    <div class="og-label" id="label"></div>
+    <h1 class="og-title" id="title"></h1>
+    <p class="og-sub" id="sub"></p>
+    <div class="og-foot" id="foot"></div>
+  </div>
+  <div class="og-art" id="art"><span class="tag tl" id="tl"></span><span class="tag br" id="br"></span></div>
+  <div class="og-frame"></div>
+</div>
+<script>
+  // Fill the template from the query string, then let site.js draw the wireframe.
+  const q = new URLSearchParams(location.search), g = k => q.get(k) || '';
+  const title = g('title') || 'crystal.black';
+  document.getElementById('label').textContent = g('label');
+  const h = document.getElementById('title');
+  h.textContent = title;
+  let size = title.length <= 14 ? 92 : title.length <= 24 ? 78 : title.length <= 40 ? 62 : title.length <= 64 ? 50 : 42;
+  h.style.fontSize = size + 'px';
+  while (size > 30 && h.scrollWidth > h.clientWidth) h.style.fontSize = (size -= 2) + 'px';  // a long word must not run into the artwork
+  document.getElementById('sub').textContent = g('sub');
+  document.getElementById('foot').innerHTML = g('foot').split('|').filter(Boolean)
+    .map(s => '<span></span>').join('<i></i>');
+  [...document.querySelectorAll('#foot span')].forEach((el, i) => { el.textContent = g('foot').split('|').filter(Boolean)[i]; });
+  document.getElementById('tl').textContent = g('tl');
+  document.getElementById('br').textContent = g('br');
+
+  const art = document.getElementById('art'), wire = g('wire') || 'card';
+  if (wire === 'network') {
+    // a small static word-network: orbs of points joined by arcs
+    let s = 7; const r = () => (s = (s * 16807) % 2147483647) / 2147483647;
+    const orbs = [[150, 200, 92], [360, 150, 62], [330, 380, 108], [120, 440, 54]];
+    const links = [[0, 1], [0, 2], [1, 2], [2, 3], [0, 3]];
+    let out = '';
+    for (const [a, b] of links) {
+      const [x1, y1] = orbs[a], [x2, y2] = orbs[b], mx = (x1 + x2) / 2 + (y2 - y1) * 0.18, my = (y1 + y2) / 2 - (x2 - x1) * 0.18;
+      out += `<path d="M${x1} ${y1}Q${mx} ${my} ${x2} ${y2}" fill="none" stroke="rgba(111,245,154,.38)" stroke-width="1.4"/>`;
+      out += `<circle cx="${(x1 + 2 * mx + x2) / 4}" cy="${(y1 + 2 * my + y2) / 4}" r="3.5" fill="#6ff59a"/>`;
+    }
+    for (const [x, y, R] of orbs) {
+      out += `<circle cx="${x}" cy="${y}" r="${R}" fill="#090b0d" stroke="rgba(255,255,255,.2)" stroke-width="1.2"/>`;
+      out += `<circle cx="${x}" cy="${y}" r="${R + 9}" fill="none" stroke="rgba(111,245,154,.5)" stroke-width="5" stroke-dasharray="1.5 7"/>`;
+      for (let i = 0; i < R * 1.5; i++) {
+        const a = r() * 6.283, d = Math.sqrt(r()) * (R - 7), k = r();
+        out += `<circle cx="${x + Math.cos(a) * d}" cy="${y + Math.sin(a) * d}" r="${1 + k * k * 3.4}" fill="${k > 0.86 ? '#ffb347' : k > 0.6 ? '#6ff59a' : 'rgba(231,235,232,.5)'}"/>`;
+      }
+    }
+    art.insertAdjacentHTML('beforeend', `<svg viewBox="0 0 480 560" preserveAspectRatio="xMidYMid meet">${out}</svg>`);
+  } else {
+    const c = document.createElement('canvas');
+    c.dataset.wire = wire; c.dataset.seed = g('seed') || 'crystal.black';
+    art.appendChild(c);
+  }
+</script>
+<script src="../assets/site.js"></script>
+</body>
+</html>
