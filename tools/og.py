@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Build the social share (Open Graph / Twitter) images and meta tags.
 
-For the home page, the Word Network page and every post in posts.json this:
+For the home page, the Word Network page, the About page and every post in posts.json this:
   1. renders tools/og.html at 1200x630 in headless Chrome -> assets/og/<name>.png
   2. rewrites the block between <!-- og:start --> and <!-- og:end --> in the
      page's <head> so it points at that image.
@@ -49,6 +49,10 @@ def pages():
                       foot='%s|%d %s mapped' % (NAME, len(posts), 'entry' if len(posts) == 1 else 'entries'),
                       wire='network', tl='lexicon', br='live')),
     ]
+    out.append(dict(name='about', file='about/index.html', url='/about/', type='website',
+                    title='About Me — ' + NAME, desc='%s: platform engineer, Air Force veteran and amateur philosopher. The person behind the field notes.' % AUTHOR,
+                    tpl=dict(label='About me', title=AUTHOR, sub='Platform engineer, Air Force veteran and amateur philosopher. The person behind the field notes.',
+                             foot='%s|Ordinary human' % NAME, wire='portrait', seed='about', tl='subject.00', br='tracking')))
     for i, p in enumerate(sorted(posts, key=lambda p: p.get('date', ''))):
         slug = p['slug']
         foot = [AUTHOR, p.get('date', '')]
@@ -65,7 +69,7 @@ def pages():
 
 def source_hash():
     h = hashlib.sha256()
-    for f in ('tools/og.html', 'assets/style.css', 'assets/site.js'):
+    for f in ('tools/og.html', 'assets/style.css', 'assets/site.js', 'assets/portrait.js'):
         h.update(open(os.path.join(ROOT, f), 'rb').read())
     return h.hexdigest()
 

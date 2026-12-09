@@ -5,7 +5,7 @@ name: Share images
 on:
   push:
     branches: [main]
-    paths: ['posts.json', 'posts/**', 'index.html', 'network/index.html', 'tools/**', 'assets/style.css', 'assets/site.js', '.github/workflows/og.yml']
+    paths: ['posts.json', 'posts/**', 'index.html', 'network/index.html', 'about/**', 'assets/portrait.js', 'tools/**', 'assets/style.css', 'assets/site.js', '.github/workflows/og.yml']
   workflow_dispatch:
     inputs:
       force:

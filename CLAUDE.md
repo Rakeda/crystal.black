@@ -10,6 +10,8 @@ Personal blog of Brandon Massie, live at https://crystal.black. Static HTML, CSS
 | `posts/<slug>/index.html` | One post per folder |
 | `posts.json` | The list of posts. Single source of truth for the home cards, the Word Network and the share images |
 | `network/index.html` | Word Network page |
+| `about/index.html` | About Me page: hero with the portrait mesh, then a prose bio |
+| `assets/portrait.js` | Generated portrait mesh for the About page (`window.PORTRAIT`). Do not edit by hand |
 | `assets/style.css` | The whole theme, all pages |
 | `assets/site.js` | Wireframe animations, home card rendering, post backdrop, reading progress |
 | `assets/network.js` | Word Network: reads posts, counts words, lays out and draws the map |
@@ -25,14 +27,27 @@ All asset links are relative (`assets/…`, `../../assets/…`), so the site wor
 
 Dark HUD look: near-black background with a faint 56px grid, glass panels, thin green wireframes, mono uppercase telemetry labels. Colours and fonts are CSS variables at the top of `assets/style.css` (`--green #6ff59a`, `--warn #ff6b3d`, `--bg #07080a`, `--mono`, `--sans`). Use those rather than new literals. Breakpoints are 1099px, 900px and 760px; `.hide-s` hides an element on phones. Everything must work on both desktop and phone widths.
 
+## Header (`.dock`)
+
+Every page has the same header: three pills in a row, the brand mark (`data-drop="l"`), the nav (`data-drop="c"`: Home / Word Network / About Me) and a status pill (`data-drop="r"`: clock, or log number and read % on posts). The markup is repeated in each page, so a nav change has to be made in all of them. Posts mark Home as `.on`.
+
+`site.js` adds `.goo` and draws the pill backgrounds on a separate `.dock-goo` layer behind an SVG blur-and-threshold filter, so they fuse like liquid. Past 28px of scroll the dock gets `.merged`: the side pills slide in (`--dl`, `--dr`, measured in `place()`) and join the nav as one blob, each trailed by a smaller `.tail` blob; back at the top it gets `.split` and they part. Without JS the pills keep their own backgrounds. On phones the status pill is hidden and the nav labels shorten via `.hide-s`.
+
+## About page
+
+`about/index.html` is laid out after a reference design: name, role and tagline on the left, social links in a column, two link cards at the bottom left, the portrait on the right and the name set vertically behind it (`.me-*` rules in `style.css`). The bio below is ordinary `.prose` plus a `.trace` timeline. It names no employers other than the Air Force and Winter Fox, and carries no phone, email or address; keep it that way unless asked.
+
+`assets/portrait.js` was generated offline from a photo (segmentation, face landmarks and a depth estimate, then a Delaunay mesh) and is not reproducible from the repo: the photo and the script are deliberately not committed. It holds per-vertex x, y, z, luminance and fade, plus plain edges (`e`) and feature edges (`o`: outline, eyes, brows, mouth).
+
 ## Wireframes (`assets/site.js`)
 
-Any `<canvas data-wire="hero|card|wall|pawn" data-seed="…">` becomes an animated canvas 2D wireframe (class `Wire`). The canvas fills its parent, so the parent sets the size.
+Any `<canvas data-wire="hero|card|wall|pawn|portrait" data-seed="…">` becomes an animated canvas 2D wireframe (class `Wire`). The canvas fills its parent, so the parent sets the size.
 
 - `hero`: the large crystal on the home page, with callout labels and orbit rings.
 - `card`: a smaller crystal whose shape is generated from `data-seed` (FNV hash into a seeded RNG), so each post slug gets its own stable shape.
 - `wall`: the brick wall for "The Walls We Accept". It swings side to side rather than spinning fully, green arrows route around it, red arrows hit a brick on the viewer-facing side and shatter.
 - `pawn`: the chess pawn for "Leaving Room for Understanding". A lathed profile (`PAWN`) that spins slowly while likes, hearts (green), dislikes and frowns (red) fly in to its head and out from it (`drawReactions`); even slots receive, odd slots give.
+- `portrait`: the author's bust from `assets/portrait.js`, which must be loaded before `site.js` (the About page and `tools/og.html` do). It swings side to side like the wall, edges are batched into alpha buckets, and a green scan line travels down it.
 
 Rotation advances by elapsed time (`this.dt`), not frame count, so speed is the same at 60 and 144 Hz. Wires only draw while on screen. With `prefers-reduced-motion` everything renders one static frame (`REDUCE`); keep that path working, since the share images and any headless screenshot depend on it.
 
@@ -59,7 +74,7 @@ Runs entirely in the browser. It fetches `posts.json`, fetches each post's HTML,
 
 GitHub Pages is static and social crawlers do not run JavaScript, so preview images cannot be produced per request. They are pre-rendered instead.
 
-- `tools/og.py` builds a list of pages (home, network, and every post in `posts.json`), renders `tools/og.html?title=…&wire=…` at 1200x630 in headless Chrome with reduced motion forced, and saves `assets/og/<name>.png`. The template loads the real `style.css` and `site.js`, so the image shows the same wireframe as the page.
+- `tools/og.py` builds a list of pages (home, network, about, and every post in `posts.json`), renders `tools/og.html?title=…&wire=…` at 1200x630 in headless Chrome with reduced motion forced, and saves `assets/og/<name>.png`. The template loads the real `style.css` and `site.js`, so the image shows the same wireframe as the page.
 - It then rewrites the block between `<!-- og:start -->` and `<!-- og:end -->` in each page's `<head>` (canonical, Open Graph, Twitter card). Post title and description come from `posts.json`; home and network text is set in `pages()` in the script. Never hand-edit that block: change the source and re-run.
 - `assets/og/manifest.json` stores a hash of each image's inputs (template params plus `og.html`, `style.css`, `site.js`). Unchanged pages are skipped, so the script is idempotent. The image URL carries `?v=<hash>` so platforms refetch when it changes.
 - `.github/workflows/og.yml` runs the script on pushes that touch posts, the template or the theme, and commits any changes as `github-actions[bot]`; that push publishes like any other. After it runs, `git pull` before the next local commit.

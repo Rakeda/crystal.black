@@ -141,6 +141,7 @@
       ] : [];
       this.wall = this.kind === 'wall';
       if (this.wall) this.bricks = buildWall();
+      this.portrait = this.kind === 'portrait' && !!window.PORTRAIT; // needs assets/portrait.js loaded first
       this.pawn = this.kind === 'pawn';
       if (this.pawn) { this.model = buildPawn(); this.tilt = 0.3; this.speed = 0.3; }
       this.resize();
@@ -173,6 +174,7 @@
       this.dt = Math.min(0.05, this.last ? (now - this.last) / 1000 : 0);
       this.last = now;
       if (this.wall) { this.drawWall(t); return; }
+      if (this.portrait) { this.drawPortrait(t); return; }
 
       this.boost += (this.boostTarget - this.boost) * 0.08;
       this.px += (this.tx - this.px) * 0.06;
@@ -255,6 +257,83 @@
       ctx.restore();
 
       if (this.hero && w / dpr > 420) this.drawLabels(P, t);
+    }
+
+    /* ── the portrait: a relief mesh of the author (assets/portrait.js), swinging side to side ── */
+    drawPortrait(t) {
+      const { ctx, w, h, dpr } = this, M = window.PORTRAIT, n = M.n;
+      this.boost += (this.boostTarget - this.boost) * 0.08;
+      this.px += (this.tx - this.px) * 0.06;
+      this.py += (this.ty - this.py) * 0.06;
+      this.spin = (this.spin || 0) + (REDUCE ? 0 : 0.32 * this.dt);
+      const ay = Math.sin(this.spin + 0.45) * 0.4 + this.px * 0.3;
+      const ax = Math.sin(t * 0.4) * 0.02 + this.py * 0.12;
+      const cy = Math.cos(ay), sy = Math.sin(ay), cx = Math.cos(ax), sx = Math.sin(ax);
+      const scale = Math.min(w / 1.75, h / 2.12);
+      const ox = w / 2, oy = h - scale * 1.0; // stands on the bottom edge
+
+      const g = ctx.createRadialGradient(ox, oy - scale * 0.35, 0, ox, oy - scale * 0.35, scale * 1.15);
+      g.addColorStop(0, `rgba(${GREEN},${0.13 + this.boost * 0.06})`);
+      g.addColorStop(1, `rgba(${GREEN},0)`);
+      ctx.fillStyle = g;
+      ctx.fillRect(0, 0, w, h);
+
+      // project every vertex once
+      const X = this.X || (this.X = new Float32Array(n)), Y = this.Y || (this.Y = new Float32Array(n)), Z = this.Z || (this.Z = new Float32Array(n));
+      for (let i = 0; i < n; i++) {
+        const p = this.project([M.v[0][i] / 1000, M.v[1][i] / 1000, -M.v[2][i] / 1000], cy, sy, cx, sx, scale, ox, oy);
+        X[i] = p[0]; Y[i] = p[1]; Z[i] = p[2];
+      }
+      // a scan line travels down the figure; edges appear top to bottom on load
+      const scanY = REDUCE ? 9 : 1.3 - ((t * 0.3) % 1) * 3.4;
+      const shown = i => (REDUCE ? 1 : Math.min(1, Math.max(0, (t - 0.2 - (1 - M.v[1][i] / 1000) * 0.8) / 0.5)));
+      const B = 8, e = M.e, bucket = this.bk || (this.bk = new Uint8Array(e.length / 2));
+      for (let k = 0; k < e.length; k += 2) {
+        const a = e[k], b = e[k + 1];
+        const my = (M.v[1][a] + M.v[1][b]) / 2000;
+        const scan = Math.exp(-((my - scanY) ** 2) / 0.012);
+        const depth = Math.min(1, Math.max(0, 0.55 - (Z[a] + Z[b]) * 0.9));
+        const al = (Math.min(M.f[a], M.f[b]) / 99) * shown(a) * (0.1 + ((M.l[a] + M.l[b]) / 198) * 0.34 + depth * 0.16 + this.boost * 0.06);
+        // buckets 1..B are white at rising alpha, B+1..2B the same in green where the scan passes
+        bucket[k / 2] = al < 0.02 ? 0 : Math.min(B, Math.ceil(al * B * 1.6)) + (scan > 0.35 ? B : 0);
+      }
+      ctx.lineCap = 'round';
+      ctx.lineWidth = dpr;
+      for (let q = 1; q <= B * 2; q++) {
+        const green = q > B, al = ((green ? q - B : q) / (B * 1.6)) * (green ? 1.7 : 1);
+        ctx.strokeStyle = `rgba(${green ? GREEN : WHITE},${Math.min(1, al)})`;
+        ctx.beginPath();
+        for (let k = 0; k < e.length; k += 2) {
+          if (bucket[k / 2] !== q) continue;
+          ctx.moveTo(X[e[k]], Y[e[k]]); ctx.lineTo(X[e[k + 1]], Y[e[k + 1]]);
+        }
+        ctx.stroke();
+      }
+      // vertices
+      for (let i = 0; i < n; i++) {
+        const al = (M.f[i] / 99) * shown(i) * 0.5;
+        if (al < 0.03) continue;
+        ctx.fillStyle = `rgba(${GREEN},${al})`;
+        ctx.fillRect(X[i] - dpr * 0.75, Y[i] - dpr * 0.75, dpr * 1.5, dpr * 1.5);
+      }
+      // outline, eyes, brows and mouth in green
+      ctx.save();
+      ctx.shadowColor = `rgba(${GREEN},0.9)`;
+      ctx.shadowBlur = (7 + this.boost * 6) * dpr;
+      ctx.lineWidth = 1.4 * dpr;
+      const o = M.o;
+      for (let pass = 0; pass < 3; pass++) {
+        // three alpha steps so the outline fades with the figure
+        ctx.strokeStyle = `rgba(${GREEN},${[0.25, 0.55, 0.9][pass]})`;
+        ctx.beginPath();
+        for (let k = 0; k < o.length; k += 2) {
+          const a = o[k], b = o[k + 1], al = (Math.min(M.f[a], M.f[b]) / 99) * shown(a);
+          if (al < 0.05 || Math.min(2, Math.floor(al * 3)) !== pass) continue;
+          ctx.moveTo(X[a], Y[a]); ctx.lineTo(X[b], Y[b]);
+        }
+        ctx.stroke();
+      }
+      ctx.restore();
     }
 
     /* ── the pawn: likes, hearts, dislikes and frowns arrive at its head and leave from it ── */
@@ -740,6 +819,58 @@
       const loop = now => { if (!document.hidden) draw(now); requestAnimationFrame(loop); };
       requestAnimationFrame(loop);
     }
+  }
+
+  /* ── header: the three pills are drawn on a filtered layer so they fuse and part like droplets ── */
+  const dock = document.querySelector('[data-dock]');
+  if (dock) {
+    const parts = [...dock.querySelectorAll('.drop')];
+    const layer = document.createElement('div');
+    layer.className = 'dock-goo';
+    layer.setAttribute('aria-hidden', 'true');
+    layer.innerHTML = '<svg><filter id="goo" x="-10%" y="-60%" width="120%" height="220%" color-interpolation-filters="sRGB">' +
+      '<feGaussianBlur in="SourceGraphic" stdDeviation="7"/><feColorMatrix values="1 0 0 0 0 0 1 0 0 0 0 0 1 0 0 0 0 0 22 -10"/></filter></svg>';
+    // one blob per pill, plus a smaller one for each side pill that lags behind and gets pulled in
+    const blobs = [];
+    parts.forEach(el => {
+      const side = el.dataset.drop;
+      for (const tail of side === 'c' ? [false] : [false, true]) {
+        const b = document.createElement('span');
+        b.className = 'blob' + (tail ? ' tail' : '');
+        b.dataset.drop = side;
+        layer.appendChild(b);
+        blobs.push({ b, el, tail });
+      }
+    });
+    dock.prepend(layer);
+    dock.classList.add('goo');
+    const place = () => {
+      const box = el => ({ x: el.offsetLeft, y: el.offsetTop, w: el.offsetWidth, h: el.offsetHeight });
+      for (const { b, el, tail } of blobs) {
+        const r = box(el), s = tail ? Math.min(r.h * 0.62, r.w) : 0;
+        b.style.display = r.w ? '' : 'none';
+        Object.assign(b.style, tail
+          ? { left: r.x + (r.w - s) / 2 + 'px', top: r.y + (r.h - s) / 2 + 'px', width: s + 'px', height: s + 'px' }
+          : { left: r.x + 'px', top: r.y + 'px', width: r.w + 'px', height: r.h + 'px' });
+      }
+      // how far each side pill travels to touch the nav
+      const at = k => parts.find(p => p.dataset.drop === k), l = at('l'), c = at('c'), r = at('r');
+      if (l && c) dock.style.setProperty('--dl', c.offsetLeft - l.offsetLeft - l.offsetWidth + 10 + 'px');
+      if (r && c) dock.style.setProperty('--dr', c.offsetLeft + c.offsetWidth - r.offsetLeft - 10 + 'px');
+    };
+    place();
+    addEventListener('resize', place);
+    if ('ResizeObserver' in window) { const ro = new ResizeObserver(place); parts.forEach(p => ro.observe(p)); }
+    let merged = false;
+    const onScroll = () => {
+      const next = merged ? scrollY > 6 : scrollY > 28;
+      if (next === merged) return;
+      merged = next;
+      dock.classList.toggle('merged', merged);
+      dock.classList.toggle('split', !merged);
+    };
+    addEventListener('scroll', onScroll, { passive: true });
+    onScroll();
   }
 
   /* ── UTC clock chip ── */
