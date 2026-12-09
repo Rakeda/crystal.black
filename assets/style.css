@@ -540,7 +540,7 @@ footer .wrap {
 .me-star { position: absolute; left: 41%; top: 15%; width: 74px; height: 74px; border-radius: 50%; background: var(--green); display: grid; place-items: center; box-shadow: 0 0 40px rgba(111, 245, 154, 0.25); }
 .me-star svg { width: 46px; height: 46px; fill: var(--bg); animation: turn 14s linear infinite; }
 .me-arc { position: absolute; left: 37%; top: 55%; width: 132px; height: 66px; border: 28px solid var(--text); border-top: 0; border-radius: 0 0 132px 132px; opacity: 0.92; }
-.me-ring { position: absolute; right: 21%; top: 24%; width: 104px; height: 104px; animation: turn 26s linear infinite; }
+.me-ring { position: absolute; right: 30%; top: 12%; width: 104px; height: 104px; animation: turn 26s linear infinite; }
 .me-ring text { font-family: var(--mono); font-size: 10.5px; letter-spacing: 0.13em; text-transform: uppercase; fill: var(--soft); }
 @keyframes turn { to { transform: rotate(360deg); } }
 .me-grid { position: relative; z-index: 2; display: grid; grid-template-rows: 1fr auto; pointer-events: none; }

@@ -52,7 +52,7 @@ def pages():
     out.append(dict(name='about', file='about/index.html', url='/about/', type='website',
                     title='About Me — ' + NAME, desc='%s: platform engineer, Air Force veteran and amateur philosopher. The person behind the field notes.' % AUTHOR,
                     tpl=dict(label='About me', title=AUTHOR, sub='Platform engineer, Air Force veteran and amateur philosopher. The person behind the field notes.',
-                             foot='%s|Ordinary human' % NAME, wire='portrait', seed='about', tl='subject.00', br='tracking')))
+                             foot='%s|Ordinary human' % NAME, wire='corgi', seed='about', tl='corgi.00', br='very good dog')))
     for i, p in enumerate(sorted(posts, key=lambda p: p.get('date', ''))):
         slug = p['slug']
         foot = [AUTHOR, p.get('date', '')]
@@ -69,7 +69,7 @@ def pages():
 
 def source_hash():
     h = hashlib.sha256()
-    for f in ('tools/og.html', 'assets/style.css', 'assets/site.js', 'assets/portrait.js'):
+    for f in ('tools/og.html', 'assets/style.css', 'assets/site.js'):
         h.update(open(os.path.join(ROOT, f), 'rb').read())
     return h.hexdigest()
 

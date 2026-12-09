@@ -10,8 +10,7 @@ Personal blog of Brandon Massie, live at https://crystal.black. Static HTML, CSS
 | `posts/<slug>/index.html` | One post per folder |
 | `posts.json` | The list of posts. Single source of truth for the home cards, the Word Network and the share images |
 | `network/index.html` | Word Network page |
-| `about/index.html` | About Me page: hero with the portrait mesh, then a prose bio |
-| `assets/portrait.js` | Generated portrait mesh for the About page (`window.PORTRAIT`). Do not edit by hand |
+| `about/index.html` | About Me page: hero with the corgi wireframe, then a prose bio |
 | `assets/style.css` | The whole theme, all pages |
 | `assets/site.js` | Wireframe animations, home card rendering, post backdrop, reading progress |
 | `assets/network.js` | Word Network: reads posts, counts words, lays out and draws the map |
@@ -35,19 +34,19 @@ Every page has the same header: three pills in a row, the brand mark (`data-drop
 
 ## About page
 
-`about/index.html` is laid out after a reference design: name, role and tagline on the left, social links in a column, two link cards at the bottom left, the portrait on the right and the name set vertically behind it (`.me-*` rules in `style.css`). The bio below is ordinary `.prose` plus a `.trace` timeline. It names no employers other than the Air Force and Winter Fox, and carries no phone, email or address; keep it that way unless asked.
+`about/index.html` is laid out after a reference design: name, role and tagline on the left, social links in a column, two link cards at the bottom left, the corgi on the right and the name set vertically behind it (`.me-*` rules in `style.css`). The bio below is ordinary `.prose` plus a `.trace` timeline. It names no employers other than the Air Force and Winter Fox, and carries no phone, email or address; keep it that way unless asked.
 
-`assets/portrait.js` was generated offline from a photo (segmentation, face landmarks and a depth estimate, then a Delaunay mesh) and is not reproducible from the repo: the photo and the script are deliberately not committed. It holds per-vertex x, y, z, luminance and fade, plus plain edges (`e`) and feature edges (`o`: outline, eyes, brows, mouth).
+The artwork is the `corgi` wire, chosen over a portrait of the author. The copy is deliberately friendly and humble in tone; keep new text on this page that way.
 
 ## Wireframes (`assets/site.js`)
 
-Any `<canvas data-wire="hero|card|wall|pawn|portrait" data-seed="…">` becomes an animated canvas 2D wireframe (class `Wire`). The canvas fills its parent, so the parent sets the size.
+Any `<canvas data-wire="hero|card|wall|pawn|corgi" data-seed="…">` becomes an animated canvas 2D wireframe (class `Wire`). The canvas fills its parent, so the parent sets the size.
 
 - `hero`: the large crystal on the home page, with callout labels and orbit rings.
 - `card`: a smaller crystal whose shape is generated from `data-seed` (FNV hash into a seeded RNG), so each post slug gets its own stable shape.
 - `wall`: the brick wall for "The Walls We Accept". It swings side to side rather than spinning fully, green arrows route around it, red arrows hit a brick on the viewer-facing side and shatter.
 - `pawn`: the chess pawn for "Leaving Room for Understanding". A lathed profile (`PAWN`) that spins slowly while likes, hearts (green), dislikes and frowns (red) fly in to its head and out from it (`drawReactions`); even slots receive, odd slots give.
-- `portrait`: the author's bust from `assets/portrait.js`, which must be loaded before `site.js` (the About page and `tools/og.html` do). It swings side to side like the wall, edges are batched into alpha buckets, and a green scan line travels down it.
+- `corgi`: the dog on the About page. Built in `buildCorgi()` from a list of ellipsoids (`CORGI`) plus two ear pyramids; edges inside another part are dropped so only the outer surface shows. It spins fully, wags its tail nub, and its eyes and nose are green dots (`CORGI_FACE`).
 
 Rotation advances by elapsed time (`this.dt`), not frame count, so speed is the same at 60 and 144 Hz. Wires only draw while on screen. With `prefers-reduced-motion` everything renders one static frame (`REDUCE`); keep that path working, since the share images and any headless screenshot depend on it.
 

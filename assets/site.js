@@ -110,6 +110,60 @@
     return { V, E, ext: 1.05 };
   }
 
+  /* corgi: a loaf of ellipsoids (centre, radii, rings, segments, pole axis), facing +x.
+     Edges that fall inside another part are dropped, so only the outer surface is drawn. */
+  const CORGI = [
+    { c: [0, 0, 0], r: [0.9, 0.4, 0.36], m: 10, n: 12 },           // body
+    { c: [0.5, 0.05, 0], r: [0.44, 0.46, 0.39], m: 6, n: 12 },     // chest
+    { c: [-0.6, 0.04, 0], r: [0.42, 0.44, 0.4], m: 6, n: 12 },     // rump
+    { c: [0.8, 0.34, 0], r: [0.27, 0.33, 0.27], m: 5, n: 10 },     // neck
+    { c: [1.0, 0.62, 0], r: [0.34, 0.31, 0.32], m: 7, n: 12 },     // head
+    { c: [1.3, 0.52, 0], r: [0.22, 0.12, 0.13], m: 5, n: 8 },      // snout
+    { c: [-0.99, 0.22, 0], r: [0.1, 0.09, 0.09], m: 4, n: 8, tail: true }, // nub of a tail
+    ...[[0.55, 0.21], [0.55, -0.21], [-0.6, 0.21], [-0.6, -0.21]].flatMap(([x, z]) => [
+      { c: [x, -0.4, z], r: [0.1, 0.2, 0.105], m: 4, n: 8, up: true },     // short leg
+      { c: [x + 0.06, -0.58, z], r: [0.15, 0.06, 0.11], m: 3, n: 8 },      // paw
+    ]),
+  ];
+  const CORGI_Y = -0.22; // shift so the figure is centred top to bottom
+  const CORGI_FACE = [[[1.26, 0.72 + CORGI_Y, 0.18], 0.024], [[1.26, 0.72 + CORGI_Y, -0.18], 0.024], [[1.5, 0.54 + CORGI_Y, 0], 0.034]]; // eyes, nose
+  function buildCorgi() {
+    const V = [], E = [], owner = [];
+    CORGI.forEach((p, pi) => {
+      const base = V.length, at = (i, k) => (i === 0 ? base : i === p.m ? base + 1 : base + 2 + (i - 1) * p.n + (k % p.n));
+      const put = (a, b, c) => { V.push(p.up ? [p.c[0] + b * p.r[0], p.c[1] + a * p.r[1], p.c[2] + c * p.r[2]] : [p.c[0] + a * p.r[0], p.c[1] + b * p.r[1], p.c[2] + c * p.r[2]]); owner.push(pi); };
+      put(1, 0, 0); put(-1, 0, 0); // the two poles
+      for (let i = 1; i < p.m; i++) for (let k = 0; k < p.n; k++) {
+        const th = (i / p.m) * Math.PI, ph = (k / p.n) * Math.PI * 2;
+        put(Math.cos(th), Math.sin(th) * Math.cos(ph), Math.sin(th) * Math.sin(ph));
+      }
+      for (let i = 0; i < p.m; i++) for (let k = 0; k < p.n; k++) {
+        E.push([at(i, k), at(i + 1, k)]);
+        if (i) E.push([at(i, k), at(i, k + 1)]);
+      }
+    });
+    // big upright ears: a ring of four points at the base, a narrower ring halfway up, and a tip
+    for (const s of [1, -1]) {
+      const b = V.length, tip = [0.9, 1.27, s * 0.4];
+      const ring = [[0.78, 0.86, s * 0.1], [1.04, 0.84, s * 0.2], [0.98, 0.72, s * 0.34], [0.76, 0.74, s * 0.3]];
+      ring.forEach(p => V.push(p));
+      ring.forEach(p => V.push(p.map((v, i) => v + (tip[i] - v) * 0.4 + (i === 2 ? s * 0.04 : 0))));
+      V.push(tip);
+      for (let i = 0; i < 9; i++) owner.push(-1);
+      for (let k = 0; k < 4; k++) E.push([b + k, b + ((k + 1) % 4)], [b + 4 + k, b + 4 + ((k + 1) % 4)], [b + k, b + 4 + k], [b + 4 + k, b + 8]);
+    }
+    const inside = (q, skip) => CORGI.some((p, pi) => pi !== skip && ((q[0] - p.c[0]) / p.r[0]) ** 2 + ((q[1] - p.c[1]) / p.r[1]) ** 2 + ((q[2] - p.c[2]) / p.r[2]) ** 2 < 0.97);
+    const kept = E.filter(([a, b]) => !inside(V[a].map((v, i) => (v + V[b][i]) / 2), owner[a]));
+    // keep only the vertices still in use
+    const map = new Map(), V2 = [], tail = [];
+    const id = i => { if (!map.has(i)) { map.set(i, V2.length); V2.push([V[i][0], V[i][1] + CORGI_Y, V[i][2]]); if (owner[i] >= 0 && CORGI[owner[i]].tail) tail.push(V2.length - 1); } return map.get(i); };
+    const E2 = kept.map(([a, b]) => [id(a), id(b)]);
+    const rest = tail.map(i => V2[i][2]);
+    // the tail wags about where it joins the rump
+    const wag = t => tail.forEach((i, k) => { V2[i][2] = rest[k] + Math.sin(t * 11) * 0.09 * Math.min(1, Math.max(0, (-0.9 - V2[i][0]) / 0.2)); });
+    return { V: V2, E: E2, ext: 1.05, wag };
+  }
+
   function buildCore(scale) {
     const s = scale;
     const V = [[0, s * 1.5, 0], [s, 0, 0], [0, 0, s], [-s, 0, 0], [0, 0, -s], [0, -s * 1.5, 0]];
@@ -141,7 +195,8 @@
       ] : [];
       this.wall = this.kind === 'wall';
       if (this.wall) this.bricks = buildWall();
-      this.portrait = this.kind === 'portrait' && !!window.PORTRAIT; // needs assets/portrait.js loaded first
+      this.corgi = this.kind === 'corgi';
+      if (this.corgi) { this.model = buildCorgi(); this.tilt = 0.16; this.speed = 0.32; this.phase = 0.65; }
       this.pawn = this.kind === 'pawn';
       if (this.pawn) { this.model = buildPawn(); this.tilt = 0.3; this.speed = 0.3; }
       this.resize();
@@ -174,7 +229,6 @@
       this.dt = Math.min(0.05, this.last ? (now - this.last) / 1000 : 0);
       this.last = now;
       if (this.wall) { this.drawWall(t); return; }
-      if (this.portrait) { this.drawPortrait(t); return; }
 
       this.boost += (this.boostTarget - this.boost) * 0.08;
       this.px += (this.tx - this.px) * 0.06;
@@ -188,6 +242,8 @@
         ? Math.min(w / 4.3, h / (this.model.ext * 3.1))
         : this.pawn
           ? Math.min(w / 3.7, h / (this.model.ext * 2.6)) // leave room either side for the reactions
+        : this.corgi
+          ? Math.min(w / 3.4, h / 2.8) // long rather than tall, and it turns end over end
           : Math.min(w / 2.5, h / (this.model.ext * 2.35));
       const ox = w / 2, oy = h / 2 + (this.hero ? -h * 0.03 : 0);
 
@@ -203,6 +259,7 @@
       ctx.fillRect(0, 0, w, h);
 
       // outer shell
+      if (this.corgi && !REDUCE) this.model.wag(t);
       const P = this.model.V.map(v => this.project(v, cy, sy, cx, sx, scale, ox, oy));
       const ext = this.model.ext;
       const scanY = REDUCE ? 99 : ext * 1.4 - ((t * 0.55) % 1) * ext * 2.8 * 1.6;
@@ -236,6 +293,7 @@
         ctx.fillRect(P[i][0] - s / 2, P[i][1] - s / 2, s, s);
       }
 
+      if (this.corgi) { this.drawCorgiFace(v => this.project(v, cy, sy, cx, sx, scale, ox, oy), scale); return; }
       if (this.pawn) { this.drawReactions(t, v => this.project(v, cy, sy, cx, sx, scale, ox, oy), scale, vr); return; }
 
       // inner core: counter-rotating, glowing
@@ -259,79 +317,16 @@
       if (this.hero && w / dpr > 420) this.drawLabels(P, t);
     }
 
-    /* ── the portrait: a relief mesh of the author (assets/portrait.js), swinging side to side ── */
-    drawPortrait(t) {
-      const { ctx, w, h, dpr } = this, M = window.PORTRAIT, n = M.n;
-      this.boost += (this.boostTarget - this.boost) * 0.08;
-      this.px += (this.tx - this.px) * 0.06;
-      this.py += (this.ty - this.py) * 0.06;
-      this.spin = (this.spin || 0) + (REDUCE ? 0 : 0.32 * this.dt);
-      const ay = Math.sin(this.spin + 0.45) * 0.4 + this.px * 0.3;
-      const ax = Math.sin(t * 0.4) * 0.02 + this.py * 0.12;
-      const cy = Math.cos(ay), sy = Math.sin(ay), cx = Math.cos(ax), sx = Math.sin(ax);
-      const scale = Math.min(w / 1.75, h / 2.12);
-      const ox = w / 2, oy = h - scale * 1.0; // stands on the bottom edge
-
-      const g = ctx.createRadialGradient(ox, oy - scale * 0.35, 0, ox, oy - scale * 0.35, scale * 1.15);
-      g.addColorStop(0, `rgba(${GREEN},${0.13 + this.boost * 0.06})`);
-      g.addColorStop(1, `rgba(${GREEN},0)`);
-      ctx.fillStyle = g;
-      ctx.fillRect(0, 0, w, h);
-
-      // project every vertex once
-      const X = this.X || (this.X = new Float32Array(n)), Y = this.Y || (this.Y = new Float32Array(n)), Z = this.Z || (this.Z = new Float32Array(n));
-      for (let i = 0; i < n; i++) {
-        const p = this.project([M.v[0][i] / 1000, M.v[1][i] / 1000, -M.v[2][i] / 1000], cy, sy, cx, sx, scale, ox, oy);
-        X[i] = p[0]; Y[i] = p[1]; Z[i] = p[2];
-      }
-      // a scan line travels down the figure; edges appear top to bottom on load
-      const scanY = REDUCE ? 9 : 1.3 - ((t * 0.3) % 1) * 3.4;
-      const shown = i => (REDUCE ? 1 : Math.min(1, Math.max(0, (t - 0.2 - (1 - M.v[1][i] / 1000) * 0.8) / 0.5)));
-      const B = 8, e = M.e, bucket = this.bk || (this.bk = new Uint8Array(e.length / 2));
-      for (let k = 0; k < e.length; k += 2) {
-        const a = e[k], b = e[k + 1];
-        const my = (M.v[1][a] + M.v[1][b]) / 2000;
-        const scan = Math.exp(-((my - scanY) ** 2) / 0.012);
-        const depth = Math.min(1, Math.max(0, 0.55 - (Z[a] + Z[b]) * 0.9));
-        const al = (Math.min(M.f[a], M.f[b]) / 99) * shown(a) * (0.1 + ((M.l[a] + M.l[b]) / 198) * 0.34 + depth * 0.16 + this.boost * 0.06);
-        // buckets 1..B are white at rising alpha, B+1..2B the same in green where the scan passes
-        bucket[k / 2] = al < 0.02 ? 0 : Math.min(B, Math.ceil(al * B * 1.6)) + (scan > 0.35 ? B : 0);
-      }
-      ctx.lineCap = 'round';
-      ctx.lineWidth = dpr;
-      for (let q = 1; q <= B * 2; q++) {
-        const green = q > B, al = ((green ? q - B : q) / (B * 1.6)) * (green ? 1.7 : 1);
-        ctx.strokeStyle = `rgba(${green ? GREEN : WHITE},${Math.min(1, al)})`;
-        ctx.beginPath();
-        for (let k = 0; k < e.length; k += 2) {
-          if (bucket[k / 2] !== q) continue;
-          ctx.moveTo(X[e[k]], Y[e[k]]); ctx.lineTo(X[e[k + 1]], Y[e[k + 1]]);
-        }
-        ctx.stroke();
-      }
-      // vertices
-      for (let i = 0; i < n; i++) {
-        const al = (M.f[i] / 99) * shown(i) * 0.5;
-        if (al < 0.03) continue;
-        ctx.fillStyle = `rgba(${GREEN},${al})`;
-        ctx.fillRect(X[i] - dpr * 0.75, Y[i] - dpr * 0.75, dpr * 1.5, dpr * 1.5);
-      }
-      // outline, eyes, brows and mouth in green
+    /* ── the corgi's face: eyes and nose glow green, dimmer when turned away ── */
+    drawCorgiFace(P, scale) {
+      const { ctx, dpr } = this;
       ctx.save();
       ctx.shadowColor = `rgba(${GREEN},0.9)`;
-      ctx.shadowBlur = (7 + this.boost * 6) * dpr;
-      ctx.lineWidth = 1.4 * dpr;
-      const o = M.o;
-      for (let pass = 0; pass < 3; pass++) {
-        // three alpha steps so the outline fades with the figure
-        ctx.strokeStyle = `rgba(${GREEN},${[0.25, 0.55, 0.9][pass]})`;
-        ctx.beginPath();
-        for (let k = 0; k < o.length; k += 2) {
-          const a = o[k], b = o[k + 1], al = (Math.min(M.f[a], M.f[b]) / 99) * shown(a);
-          if (al < 0.05 || Math.min(2, Math.floor(al * 3)) !== pass) continue;
-          ctx.moveTo(X[a], Y[a]); ctx.lineTo(X[b], Y[b]);
-        }
-        ctx.stroke();
+      ctx.shadowBlur = 8 * dpr;
+      for (const [v, size] of CORGI_FACE) {
+        const p = P(v), near = Math.min(1, Math.max(0, 0.6 - p[2] * 0.9));
+        ctx.fillStyle = `rgba(${GREEN},${0.15 + near * 0.85})`;
+        ctx.beginPath(); ctx.arc(p[0], p[1], scale * size * (4.2 / (4.2 + p[2])), 0, Math.PI * 2); ctx.fill();
       }
       ctx.restore();
     }
@@ -654,7 +649,7 @@
 
   /* ── home page: build the post cards from posts.json (the static card in the HTML is the fallback) ── */
   const escHtml = v => String(v).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-  const CUSTOM_WIRES = ['wall', 'pawn']; // posts.json "wire" values with their own drawing; anything else is a crystal
+  const CUSTOM_WIRES = ['wall', 'pawn', 'corgi']; // posts.json "wire" values with their own drawing; anything else is a crystal
   const pad3 = n => String(n).padStart(3, '0');
   function renderPosts(list, posts) {
     const byDate = [...posts].sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
