@@ -61,7 +61,7 @@ GitHub Pages is static and social crawlers do not run JavaScript, so preview ima
 - `tools/og.py` builds a list of pages (home, network, and every post in `posts.json`), renders `tools/og.html?title=…&wire=…` at 1200x630 in headless Chrome with reduced motion forced, and saves `assets/og/<name>.png`. The template loads the real `style.css` and `site.js`, so the image shows the same wireframe as the page.
 - It then rewrites the block between `<!-- og:start -->` and `<!-- og:end -->` in each page's `<head>` (canonical, Open Graph, Twitter card). Post title and description come from `posts.json`; home and network text is set in `pages()` in the script. Never hand-edit that block: change the source and re-run.
 - `assets/og/manifest.json` stores a hash of each image's inputs (template params plus `og.html`, `style.css`, `site.js`). Unchanged pages are skipped, so the script is idempotent. The image URL carries `?v=<hash>` so platforms refetch when it changes.
-- `.github/workflows/og.yml` runs the script on pushes that touch posts, the template or the theme, commits any changes as `github-actions[bot]`, and requests a Pages build. After it runs, `git pull` before the next local commit.
+- `.github/workflows/og.yml` runs the script on pushes that touch posts, the template or the theme, and commits any changes as `github-actions[bot]`; that push publishes like any other. After it runs, `git pull` before the next local commit.
 
 Run locally with `python3 tools/og.py` (`--force` re-renders all; `CHROME=/path` picks the browser). Standard library only.
 
