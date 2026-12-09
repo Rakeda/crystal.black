@@ -52,7 +52,7 @@ def pages():
     out.append(dict(name='about', file='about/index.html', url='/about/', type='website',
                     title='About Me — ' + NAME, desc='%s: platform engineer, Air Force veteran and amateur philosopher. The person behind the field notes.' % AUTHOR,
                     tpl=dict(label='About me', title=AUTHOR, sub='Platform engineer, Air Force veteran and amateur philosopher. The person behind the field notes.',
-                             foot='%s|Ordinary human' % NAME, wire='corgi', seed='about', tl='corgi.00', br='very good dog')))
+                             foot='%s|Ordinary human' % NAME, wire='corgi', seed='about', tl='corgi.00', br='')))
     for i, p in enumerate(sorted(posts, key=lambda p: p.get('date', ''))):
         slug = p['slug']
         foot = [AUTHOR, p.get('date', '')]
