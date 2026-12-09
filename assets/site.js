@@ -88,6 +88,28 @@
     return S;
   }
 
+  /* pawn: a profile (radius, height) turned around the vertical axis */
+  const PAWN = [
+    [0.62, -1.0], [0.62, -0.88], [0.5, -0.8], [0.52, -0.7], [0.3, -0.55], [0.2, -0.1], [0.17, 0.2],
+    [0.34, 0.27], [0.34, 0.33], [0.16, 0.38], [0.18, 0.42], [0.27, 0.53], [0.3, 0.66], [0.26, 0.81], [0.15, 0.92],
+  ];
+  const PAWN_HEAD = 0.66; // height of the centre of the head, where reactions land and leave
+  const REACTIONS = ['like', 'heart', 'dislike', 'frown'];
+  function buildPawn() {
+    const n = 12, V = [], E = [];
+    PAWN.forEach(([rad, y], ri) => {
+      for (let k = 0; k < n; k++) {
+        const a = (k / n) * Math.PI * 2;
+        V.push([Math.cos(a) * rad, y, Math.sin(a) * rad]);
+        E.push([ri * n + k, ri * n + ((k + 1) % n)]);
+        if (ri) E.push([(ri - 1) * n + k, ri * n + k]);
+      }
+    });
+    V.push([0, 0.96, 0]);
+    for (let k = 0; k < n; k++) E.push([(PAWN.length - 1) * n + k, V.length - 1]);
+    return { V, E, ext: 1.05 };
+  }
+
   function buildCore(scale) {
     const s = scale;
     const V = [[0, s * 1.5, 0], [s, 0, 0], [0, 0, s], [-s, 0, 0], [0, 0, -s], [0, -s * 1.5, 0]];
@@ -119,6 +141,8 @@
       ] : [];
       this.wall = this.kind === 'wall';
       if (this.wall) this.bricks = buildWall();
+      this.pawn = this.kind === 'pawn';
+      if (this.pawn) { this.model = buildPawn(); this.tilt = 0.3; this.speed = 0.3; }
       this.resize();
     }
 
@@ -160,7 +184,9 @@
       const cy = Math.cos(ay), sy = Math.sin(ay), cx = Math.cos(ax), sx = Math.sin(ax);
       const scale = this.hero
         ? Math.min(w / 4.3, h / (this.model.ext * 3.1))
-        : Math.min(w / 2.5, h / (this.model.ext * 2.35));
+        : this.pawn
+          ? Math.min(w / 3.7, h / (this.model.ext * 2.6)) // leave room either side for the reactions
+          : Math.min(w / 2.5, h / (this.model.ext * 2.35));
       const ox = w / 2, oy = h / 2 + (this.hero ? -h * 0.03 : 0);
 
       if (this.hero) this.drawFloor(t, cy, sy, cx, sx, scale, ox, oy);
@@ -203,10 +229,12 @@
       const vr = REDUCE ? 1 : Math.min(1, Math.max(0, (t - 1.2) / 0.8));
       for (let i = 0; i < P.length; i++) {
         const depth = Math.min(1, Math.max(0, (1.1 - P[i][2]) / 2.2));
-        ctx.fillStyle = `rgba(${GREEN},${(0.15 + depth * 0.85) * vr})`;
-        const s = (1 + depth * 1.3) * dpr;
+        ctx.fillStyle = `rgba(${GREEN},${(0.15 + depth * 0.85) * vr * (this.pawn ? 0.55 : 1)})`;
+        const s = (1 + depth * (this.pawn ? 0.6 : 1.3)) * dpr;
         ctx.fillRect(P[i][0] - s / 2, P[i][1] - s / 2, s, s);
       }
+
+      if (this.pawn) { this.drawReactions(t, v => this.project(v, cy, sy, cx, sx, scale, ox, oy), scale, vr); return; }
 
       // inner core: counter-rotating, glowing
       const ay2 = -ay * 1.7, c2 = Math.cos(ay2), s2 = Math.sin(ay2);
@@ -227,6 +255,91 @@
       ctx.restore();
 
       if (this.hero && w / dpr > 420) this.drawLabels(P, t);
+    }
+
+    /* ── the pawn: likes, hearts, dislikes and frowns arrive at its head and leave from it ── */
+    drawReactions(t, P, scale, fade) {
+      const { ctx, dpr } = this;
+      const T = 4.4, SLOTS = 8;
+      const ease = q => q * q * (3 - 2 * q);
+      const glyph = (kind, x, y, s, col, alpha) => {
+        ctx.save();
+        ctx.translate(x, y);
+        ctx.scale(s, kind === 'dislike' ? -s : s);
+        ctx.lineWidth = (1.5 * dpr) / s;
+        ctx.strokeStyle = `rgba(${col},${alpha})`;
+        ctx.fillStyle = `rgba(${col},${alpha * 0.12})`;
+        ctx.beginPath();
+        if (kind === 'heart') {
+          ctx.moveTo(0, 0.85);
+          ctx.bezierCurveTo(-1.45, -0.1, -0.65, -1.15, 0, -0.4);
+          ctx.bezierCurveTo(0.65, -1.15, 1.45, -0.1, 0, 0.85);
+        } else if (kind === 'frown') {
+          ctx.arc(0, 0, 0.92, 0, Math.PI * 2);
+          ctx.moveTo(0.4, 0.5);
+          ctx.arc(0, 0.72, 0.46, -0.5, Math.PI + 0.5, true); // mouth, corners down
+        } else {
+          // thumb (flipped for a dislike): cuff, then the fist with the thumb raised
+          ctx.rect(-0.95, -0.05, 0.42, 0.95);
+          ctx.moveTo(-0.3, 0.9); ctx.lineTo(-0.3, -0.05); ctx.lineTo(0.1, -0.95); ctx.lineTo(0.4, -0.8);
+          ctx.lineTo(0.3, -0.2); ctx.lineTo(0.85, -0.2); ctx.lineTo(0.95, 0.05); ctx.lineTo(0.7, 0.9);
+          ctx.closePath();
+        }
+        ctx.fill();
+        ctx.stroke();
+        if (kind === 'frown') {
+          ctx.fillStyle = `rgba(${col},${alpha})`;
+          ctx.beginPath(); ctx.arc(-0.33, -0.22, 0.1, 0, 6.3); ctx.arc(0.33, -0.22, 0.1, 0, 6.3); ctx.fill();
+        }
+        ctx.restore();
+      };
+
+      ctx.save();
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+      const head = P([0, PAWN_HEAD, 0]);
+      for (let k = 0; k < SLOTS; k++) {
+        const tt = t + (k * T) / SLOTS + 0.7, cyc = Math.floor(tt / T), q = (tt % T) / T;
+        const r = rng(hash('react' + k + ':' + cyc));
+        const kind = REACTIONS[(k + cyc) % 4], incoming = k % 2 === 0; // even slots receive, odd slots give
+        const col = kind === 'like' || kind === 'heart' ? GREEN : RED;
+        const a = r() * Math.PI * 2, R = 1.3 + r() * 0.25;
+        const far = [Math.cos(a) * R, -0.55 + r() * 1.5, Math.sin(a) * R];
+        const near = [Math.cos(a) * 0.3, PAWN_HEAD + (far[1] - PAWN_HEAD) * 0.15, Math.sin(a) * 0.3];
+        const at = u => {
+          const e = ease(Math.min(1, Math.max(0, incoming ? 1 - u : u))); // 0 = at the head, 1 = far out
+          return P(near.map((n, i) => n + (far[i] - n) * e));
+        };
+        const p = at(q), e = ease(incoming ? 1 - q : q);
+        const depth = Math.min(1, Math.max(0, (1.9 - p[2]) / 3.8));
+        const alpha = Math.min(1, q / 0.12, (1 - q) / 0.12) * (0.4 + depth * 0.6) * fade;
+        const size = scale * (0.07 + 0.08 * e) * Math.sqrt(4.2 / (4.2 + p[2]));
+        ctx.shadowColor = `rgba(${col},0.85)`;
+        ctx.shadowBlur = 8 * dpr;
+
+        // trail back along the path it has travelled
+        const tail = at(q - 0.17);
+        if (Math.hypot(p[0] - tail[0], p[1] - tail[1]) > size * 1.4) {
+          const ang = Math.atan2(tail[1] - p[1], tail[0] - p[0]);
+          const s0 = [p[0] + Math.cos(ang) * size * 1.3, p[1] + Math.sin(ang) * size * 1.3];
+          const g = ctx.createLinearGradient(s0[0], s0[1], tail[0], tail[1]);
+          g.addColorStop(0, `rgba(${col},${alpha * 0.7})`);
+          g.addColorStop(1, `rgba(${col},0)`);
+          ctx.strokeStyle = g;
+          ctx.lineWidth = 1.2 * dpr;
+          ctx.beginPath(); ctx.moveTo(s0[0], s0[1]); ctx.lineTo(tail[0], tail[1]); ctx.stroke();
+        }
+        glyph(kind, p[0], p[1], size, col, alpha);
+
+        // the head rings as a reaction lands on it or leaves it
+        const u = incoming ? (q - 0.88) / 0.12 : q / 0.14;
+        if (u > 0 && u < 1) {
+          ctx.strokeStyle = `rgba(${col},${(1 - u) * 0.8 * fade})`;
+          ctx.lineWidth = 1.4 * dpr;
+          ctx.beginPath(); ctx.arc(head[0], head[1], scale * (0.32 + u * 0.3), 0, Math.PI * 2); ctx.stroke();
+        }
+      }
+      ctx.restore();
     }
 
     /* ── the wall: green arrows route around it, red arrows hit it and die ── */
@@ -462,6 +575,7 @@
 
   /* ── home page: build the post cards from posts.json (the static card in the HTML is the fallback) ── */
   const escHtml = v => String(v).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  const CUSTOM_WIRES = ['wall', 'pawn']; // posts.json "wire" values with their own drawing; anything else is a crystal
   const pad3 = n => String(n).padStart(3, '0');
   function renderPosts(list, posts) {
     const byDate = [...posts].sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
@@ -486,7 +600,7 @@
       </div>
       <div class="card-wire" aria-hidden="true">
         <span class="label tag tl">Obj // ${escHtml(p.tag || p.slug)}</span>
-        <canvas data-wire="${p.wire === 'wall' ? 'wall' : 'card'}" data-seed="${slug}"></canvas>
+        <canvas data-wire="${CUSTOM_WIRES.includes(p.wire) ? p.wire : 'card'}" data-seed="${slug}"></canvas>
         <span class="label tag br green">Tracking</span>
       </div>
     </a>`;
