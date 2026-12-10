@@ -199,6 +199,7 @@
       if (this.corgi) { this.model = buildCorgi(); this.tilt = 0.16; this.speed = 0.32; this.phase = 0.65; }
       this.pawn = this.kind === 'pawn';
       if (this.pawn) { this.model = buildPawn(); this.tilt = 0.3; this.speed = 0.3; }
+      this.belt = this.kind === 'belt';
       this.resize();
     }
 
@@ -229,6 +230,7 @@
       this.dt = Math.min(0.05, this.last ? (now - this.last) / 1000 : 0);
       this.last = now;
       if (this.wall) { this.drawWall(t); return; }
+      if (this.belt) { this.drawBelt(t); return; }
 
       this.boost += (this.boostTarget - this.boost) * 0.08;
       this.px += (this.tx - this.px) * 0.06;
@@ -411,6 +413,125 @@
           ctx.strokeStyle = `rgba(${col},${(1 - u) * 0.8 * fade})`;
           ctx.lineWidth = 1.4 * dpr;
           ctx.beginPath(); ctx.arc(head[0], head[1], scale * (0.32 + u * 0.3), 0, Math.PI * 2); ctx.stroke();
+        }
+      }
+      ctx.restore();
+    }
+
+    /* ── the belt: an indexing conveyor that builds a toy robot, one part per station ── */
+    drawBelt(t) {
+      const { ctx, w, h, dpr } = this;
+      this.boost += (this.boostTarget - this.boost) * 0.08;
+      this.px += (this.tx - this.px) * 0.06;
+      this.py += (this.ty - this.py) * 0.06;
+      // one cycle = the belt advances one station, then stops while the parts come down
+      this.run = REDUCE ? 0.62 : (this.run || 0) + (this.dt * (1 + this.boost * 1.5)) / 2.8;
+      const cyc = Math.floor(this.run), q = this.run - cyc, MV = 0.4;
+      const clamp = v => Math.min(1, Math.max(0, v));
+      const ease = v => { v = clamp(v); return v * v * (3 - 2 * v); };
+      const m = ease(q / MV), d = clamp((q - MV) / (1 - MV)); // move progress, dwell progress
+      const ay = -0.36 + Math.sin(t * 0.3) * 0.18 + this.px * 0.5, ax = 0.3 + this.py * 0.3;
+      const cy = Math.cos(ay), sy = Math.sin(ay), cx = Math.cos(ax), sx = Math.sin(ax);
+      const scale = Math.min(w / 4.9, h / 2.5), ox = w * 0.515, oy = h / 2 + scale * 0.02;
+      const P = v => this.project(v, cy, sy, cx, sx, scale, ox, oy);
+      const fade = REDUCE ? 1 : clamp(t / 1.2);
+
+      const g = ctx.createRadialGradient(ox, oy, 0, ox, oy, scale * 1.5);
+      g.addColorStop(0, `rgba(${GREEN},${0.1 + this.boost * 0.08})`);
+      g.addColorStop(1, `rgba(${GREEN},0)`);
+      ctx.fillStyle = g; ctx.fillRect(0, 0, w, h);
+
+      ctx.save();
+      ctx.lineCap = 'round'; ctx.lineJoin = 'round'; ctx.lineWidth = dpr;
+      const line = (a, b, col, al) => {
+        const A = P(a), B = P(b), depth = clamp((1.7 - (A[2] + B[2]) / 2) / 3.4);
+        ctx.strokeStyle = `rgba(${col},${Math.min(1, al * (0.45 + depth * 0.75)) * fade})`;
+        ctx.beginPath(); ctx.moveTo(A[0], A[1]); ctx.lineTo(B[0], B[1]); ctx.stroke();
+      };
+      const box = (x0, y0, z0, x1, y1, z1, col, al) => {
+        for (const [a, b] of [[x0, x1]]) for (const y of [y0, y1]) for (const z of [z0, z1]) line([a, y, z], [b, y, z], col, al);
+        for (const x of [x0, x1]) for (const z of [z0, z1]) line([x, y0, z], [x, y1, z], col, al);
+        for (const x of [x0, x1]) for (const y of [y0, y1]) line([x, y, z0], [x, y, z1], col, al);
+      };
+      const dot = (v, r, col, al) => {
+        const p = P(v);
+        ctx.fillStyle = `rgba(${col},${al * fade})`;
+        ctx.beginPath(); ctx.arc(p[0], p[1], scale * r * (4.2 / (4.2 + p[2])), 0, Math.PI * 2); ctx.fill();
+      };
+
+      const Y = -0.42, X = 1.9, Z = 0.3, S = 0.75, FLOOR = -0.98, TOP = 0.86, R = 0.08, DROP = 0.36;
+      // frame, end rollers and legs
+      for (const z of [-Z, Z]) {
+        line([-X, Y, z], [X, Y, z], WHITE, 0.75);
+        line([-X, Y - R * 2, z], [X, Y - R * 2, z], WHITE, 0.45);
+        for (const e of [-1, 1]) {
+          for (let k = 0; k < 8; k++) {
+            const a0 = -Math.PI / 2 + (k / 8) * Math.PI, a1 = a0 + Math.PI / 8;
+            line([e * (X + Math.cos(a0) * R), Y - R + Math.sin(a0) * R, z], [e * (X + Math.cos(a1) * R), Y - R + Math.sin(a1) * R, z], WHITE, 0.6);
+          }
+          const sp = -e * ((cyc + m) * S) / R; // the roller turns with the belt
+          line([e * X, Y - R, z], [e * X + Math.cos(sp) * R * e, Y - R + Math.sin(sp) * R, z], GREEN, 0.6);
+          line([e * 1.5, Y - R * 2, z], [e * 1.5, FLOOR, z], WHITE, 0.4);
+        }
+      }
+      for (const e of [-1, 1]) { line([e * 1.5, FLOOR + 0.2, -Z], [e * 1.5, FLOOR + 0.2, Z], WHITE, 0.3); line([e * (X + R), Y - R, -Z], [e * (X + R), Y - R, Z], WHITE, 0.5); }
+      // slats ride the top of the belt
+      for (let i = 0; i < 19; i++) {
+        const x = -X + ((i * 0.2 + (cyc + m) * S) % (X * 2));
+        line([x, Y, -Z], [x, Y, Z], WHITE, 0.28);
+      }
+
+      // toy parts, bottom to top: legs, torso with arms, head, antenna
+      const TOPS = [0.14, 0.44, 0.67, 0.82];
+      const part = (i, x, y, col, al, lit) => {
+        if (al <= 0.01) return;
+        if (i === 0) { box(x - 0.13, y, -0.06, x - 0.03, y + 0.14, 0.06, col, al); box(x + 0.03, y, -0.06, x + 0.13, y + 0.14, 0.06, col, al); }
+        if (i === 1) {
+          box(x - 0.17, y + 0.14, -0.11, x + 0.17, y + 0.44, 0.11, col, al);
+          box(x - 0.25, y + 0.2, -0.05, x - 0.17, y + 0.42, 0.05, col, al * 0.8);
+          box(x + 0.17, y + 0.2, -0.05, x + 0.25, y + 0.42, 0.05, col, al * 0.8);
+        }
+        if (i === 2) {
+          box(x - 0.12, y + 0.47, -0.1, x + 0.12, y + 0.67, 0.1, col, al);
+          line([x, y + 0.44, 0], [x, y + 0.47, 0], col, al);
+          for (const e of [-0.05, 0.05]) dot([x + e, y + 0.58, -0.1], 0.02, lit ? GREEN : WHITE, al * (lit ? 1 : 0.45));
+        }
+        if (i === 3) { line([x, y + 0.67, 0], [x, y + 0.8, 0], col, al); dot([x, y + 0.82, 0], 0.028, col, al); }
+      };
+
+      // gantries: an arch over each station, with a piston that lowers the next part
+      for (let j = 1; j <= 3; j++) {
+        const x = -1.5 + S * j, u = ease(d / 0.4);
+        for (const z of [-0.46, 0.46]) line([x, FLOOR, z], [x, TOP, z], WHITE, 0.4);
+        line([x, TOP, -0.46], [x, TOP, 0.46], WHITE, 0.55);
+        const lift = q < MV ? DROP : d < 0.5 ? DROP * (1 - u) : DROP * ease((d - 0.5) / 0.3);
+        const tip = Y + TOPS[j] + lift;
+        line([x, TOP, 0], [x, tip + 0.04, 0], GREEN, 0.7);
+        line([x - 0.07, tip + 0.04, 0], [x + 0.07, tip + 0.04, 0], GREEN, 0.8);
+        for (const e of [-0.07, 0.07]) line([x + e, tip + 0.04, 0], [x + e, tip - 0.01, 0], GREEN, 0.8);
+        // the part it is holding: fades in while the belt moves, rides down during the stop
+        if (q < MV) part(j, x, Y + DROP, WHITE, m * 0.7);
+        else if (d < 0.4) part(j, x, Y + DROP * (1 - u), WHITE, 0.8);
+      }
+
+      // toys: slot j stops under station j; slot 0 has just arrived, slot 4 is finished
+      for (let j = 0; j <= 5; j++) {
+        const x = -1.5 + S * (j - 1 + m);
+        const al = j === 0 ? clamp(m * 2 - 1) : j === 5 ? clamp(1 - m * 2.2) : 1;
+        if (al <= 0) continue;
+        const placed = q >= MV && d >= 0.4; // this stop's part has landed
+        const have = Math.max(0, Math.min(3, j < 4 && !placed ? j - 1 : j)); // highest part attached
+        const done = have === 3;
+        const hop = done && j === 4 && q >= MV ? Math.abs(Math.sin(d * Math.PI * 2)) * 0.06 : 0;
+        if (done) { ctx.shadowColor = `rgba(${GREEN},0.8)`; ctx.shadowBlur = 7 * dpr; }
+        for (let i = 0; i <= have; i++) part(i, x, Y + hop, done ? GREEN : WHITE, al * (done ? 0.95 : 0.8), done);
+        ctx.shadowBlur = 0;
+        if (j === 3 && placed && d < 0.8) { // the finished toy switches on
+          const c = P([x, Y + 0.42, 0]), k = (d - 0.4) / 0.4;
+          ctx.strokeStyle = `rgba(${GREEN},${(1 - k) * 0.8 * fade})`;
+          ctx.lineWidth = 1.4 * dpr;
+          ctx.beginPath(); ctx.arc(c[0], c[1], scale * (0.3 + k * 0.4), 0, Math.PI * 2); ctx.stroke();
+          ctx.lineWidth = dpr;
         }
       }
       ctx.restore();
@@ -649,7 +770,7 @@
 
   /* ── home page: build the post cards from posts.json (the static card in the HTML is the fallback) ── */
   const escHtml = v => String(v).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-  const CUSTOM_WIRES = ['wall', 'pawn', 'corgi']; // posts.json "wire" values with their own drawing; anything else is a crystal
+  const CUSTOM_WIRES = ['wall', 'pawn', 'corgi', 'belt']; // posts.json "wire" values with their own drawing; anything else is a crystal
   const pad3 = n => String(n).padStart(3, '0');
   function renderPosts(list, posts) {
     const byDate = [...posts].sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));

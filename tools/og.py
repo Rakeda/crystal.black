@@ -62,7 +62,7 @@ def pages():
                         title=p['title'], desc=p.get('excerpt', ''), date=p.get('date'),
                         tpl=dict(label='Log %03d // %s' % (i + 1, p.get('kind', 'Entry')), title=p['title'], sub=p.get('excerpt', ''),
                                  foot='|'.join(f for f in foot if f),
-                                 wire=p['wire'] if p.get('wire') in ('wall', 'pawn') else 'card', seed=slug,
+                                 wire=p['wire'] if p.get('wire') in ('wall', 'pawn', 'belt') else 'card', seed=slug,
                                  tl=p.get('tag', slug[:14]), br='log %03d' % (i + 1))))
     return out
 
